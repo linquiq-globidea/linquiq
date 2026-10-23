@@ -11,7 +11,7 @@
  * Nothing in this file shows a permission dialog — only `ensure*` does, and it
  * is called from a real user tap so the prompt still has context.
  */
-import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from "expo-av";
+import { AudioModule } from "expo-audio";
 import * as ImagePicker from "expo-image-picker";
 import { track } from "./perfLog";
 
@@ -20,22 +20,18 @@ let microphoneGranted: boolean | null = null;
 let recordingAudioModeReady = false;
 let prewarmStarted = false;
 
-/** Audio session used while recording. Must be re-applied before each record. */
+/** Audio session configuration for expo-audio */
 const RECORDING_AUDIO_MODE = {
   allowsRecordingIOS: true,
   playsInSilentModeIOS: true,
-  interruptionModeIOS: InterruptionModeIOS.DoNotMix,
-  interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
-  shouldDuckAndroid: true,
   staysActiveInBackground: false,
-  playThroughEarpieceAndroid: false,
-} as const;
+};
 
-/** Audio session used for playback once recording stops. */
-export const PLAYBACK_AUDIO_MODE = {
-  ...RECORDING_AUDIO_MODE,
+const PLAYBACK_AUDIO_MODE = {
   allowsRecordingIOS: false,
-} as const;
+  playsInSilentModeIOS: true,
+  staysActiveInBackground: false,
+};
 
 /**
  * Check (never request) permissions and load the native audio module so the
@@ -52,7 +48,7 @@ export async function prewarmCaptureModules(): Promise<void> {
         mediaLibraryGranted = p.granted;
       })
       .catch(() => undefined),
-    Audio.getPermissionsAsync()
+    AudioModule.getRecordingPermissionsAsync()
       .then((p) => {
         microphoneGranted = p.granted;
       })
@@ -85,7 +81,7 @@ export async function ensureMediaLibraryPermission(): Promise<boolean> {
 /** True when the mic can be used. Prompts only if status unknown. */
 export async function ensureMicrophonePermission(): Promise<boolean> {
   if (microphoneGranted) return true;
-  const current = await Audio.getPermissionsAsync();
+  const current = await AudioModule.getRecordingPermissionsAsync();
   if (current.granted) {
     microphoneGranted = true;
     return true;
@@ -94,7 +90,7 @@ export async function ensureMicrophonePermission(): Promise<boolean> {
     microphoneGranted = false;
     return false;
   }
-  const asked = await Audio.requestPermissionsAsync();
+  const asked = await AudioModule.requestRecordingPermissionsAsync();
   microphoneGranted = asked.granted;
   return asked.granted;
 }
@@ -105,14 +101,14 @@ export async function ensureMicrophonePermission(): Promise<boolean> {
  */
 export async function enterRecordingAudioMode(): Promise<void> {
   if (recordingAudioModeReady) return;
-  await Audio.setAudioModeAsync(RECORDING_AUDIO_MODE);
+  await AudioModule.setAudioModeAsync(RECORDING_AUDIO_MODE as any);
   recordingAudioModeReady = true;
 }
 
 /** Release the recording session so playback and other apps behave normally. */
 export async function exitRecordingAudioMode(): Promise<void> {
   recordingAudioModeReady = false;
-  await Audio.setAudioModeAsync(PLAYBACK_AUDIO_MODE);
+  await AudioModule.setAudioModeAsync(PLAYBACK_AUDIO_MODE as any);
 }
 
 /** Called on logout so a different account re-checks from scratch. */

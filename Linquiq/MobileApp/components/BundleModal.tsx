@@ -31,7 +31,8 @@ import {
   faChevronDown,
   faChevronUp,
 } from "@fortawesome/free-solid-svg-icons";
-import { Audio, Video, ResizeMode, AVPlaybackStatus } from "expo-av";
+import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
+import { useVideoPlayer, VideoView } from "expo-video";
 import { WebView } from "react-native-webview";
 import { Image, Platform } from "react-native";
 import {
@@ -102,6 +103,100 @@ interface BundleModalProps {
   onRenameFile?: (fileId: string, name: string) => void | Promise<string | undefined>;
   /** Remove a child from this linq without deleting the underlying file. */
   onRemoveFile?: (fileId: string) => void | Promise<void>;
+}
+
+// Isolated inline video component for expo-video
+function InlineVideoItem({ fileUrl, height = 190 }: { fileUrl: string; height?: number }) {
+  const player = useVideoPlayer(fileUrl, (p) => {
+    p.loop = false;
+  });
+  return (
+    <VideoView
+      style={{ width: "100%", height, borderRadius: 12 }}
+      player={player}
+      allowsPictureInPicture
+      contentFit="contain"
+    />
+  );
+}
+
+// Isolated inline audio component for expo-audio
+function InlineAudioItem({ fileUri }: { fileUri: string }) {
+  const player = useAudioPlayer(fileUri);
+  const status = useAudioPlayerStatus(player);
+  const isDraggingRef = useRef(false);
+  const [sliderVal, setSliderVal] = useState(0);
+
+  useEffect(() => {
+    if (!isDraggingRef.current && status.currentTime !== undefined) {
+      setSliderVal(status.currentTime * 1000);
+    }
+  }, [status.currentTime]);
+
+  const durationMs = (status.duration ?? 0) * 1000;
+
+  const togglePlayPause = () => {
+    if (status.playing) {
+      player.pause();
+    } else {
+      if (status.didJustFinish) {
+        player.seekTo(0);
+      }
+      player.play();
+    }
+  };
+
+  const handleSliderSlidingComplete = (valMs: number) => {
+    isDraggingRef.current = false;
+    player.seekTo(valMs / 1000);
+  };
+
+  const formatDuration = (ms: number) => {
+    if (!ms || ms <= 0) return "0:00";
+    const totalSeconds = Math.round(ms / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+  };
+
+  return (
+    <>
+      <TouchableOpacity
+        onPress={togglePlayPause}
+        className={`rounded-md px-3 items-center justify-center ${status.playing ? "bg-red-600" : "bg-button-outline"}`}
+        style={styles.audioButton}
+        accessibilityRole="button"
+        accessibilityLabel={status.playing ? "Pause recording playback" : "Play recording"}
+      >
+        <Text className={status.playing ? "text-white font-semibold" : "text-black font-semibold"}>
+          {status.playing ? "Pause" : "Play"}
+        </Text>
+      </TouchableOpacity>
+      {durationMs > 0 && (
+        <View style={{ marginTop: 12, marginBottom: 8 }}>
+          <Slider
+            style={{ width: "100%", height: 40 }}
+            minimumValue={0}
+            maximumValue={durationMs}
+            value={sliderVal}
+            minimumTrackTintColor="#D7827E"
+            maximumTrackTintColor="#666666"
+            thumbTintColor="#D7827E"
+            onValueChange={(val) => {
+              isDraggingRef.current = true;
+              setSliderVal(val);
+            }}
+            onSlidingComplete={handleSliderSlidingComplete}
+          />
+        </View>
+      )}
+      <View style={{ marginTop: 8, alignItems: "center" }}>
+        <Text style={{ color: "white", fontSize: 12 }}>
+          {formatDuration(sliderVal)} / {formatDuration(durationMs)}
+        </Text>
+      </View>
+    </>
+  );
 }
 
 //BundleModal component that displays the bundle details
@@ -198,15 +293,6 @@ export const BundleModal: React.FC<BundleModalProps> = ({
     setCollapsedFileIds((prev) => ({ ...prev, [fileId]: !prev[fileId] }));
   };
 
-  // Simple in-modal audio player state (one-at-a-time)
-  const [audioSound, setAudioSound] = useState<Audio.Sound | null>(null);
-  const [playingId, setPlayingId] = useState<string | null>(null);
-  const [isAudioLoading, setIsAudioLoading] = useState(false);
-
-  // Audio progress tracking for slider
-  const [audioProgressMs, setAudioProgressMs] = useState<Record<string, number>>({});
-  const [audioTotalMs, setAudioTotalMs] = useState<Record<string, number>>({});
-  const isDraggingRef = useRef(false);
   const [imageLoadFailed, setImageLoadFailed] = useState<Record<string, boolean>>({});
   const [localUriById, setLocalUriById] = useState<Record<string, string>>({});
   const [fullscreenImageUri, setFullscreenImageUri] = useState<string | null>(null);
@@ -287,14 +373,6 @@ export const BundleModal: React.FC<BundleModalProps> = ({
   const [pdfDirectUrlById, setPdfDirectUrlById] = useState<Record<string, string>>({});
   const [pdfTimedOut, setPdfTimedOut] = useState<Record<string, boolean>>({});
   const pdfTimeoutRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-  
-  useEffect(() => {
-    return () => {
-      if (audioSound) {
-        audioSound.unloadAsync().catch(() => undefined);
-      }
-    };
-  }, [audioSound]);
 
   useEffect(() => {
     let cancelled = false;
@@ -374,19 +452,11 @@ export const BundleModal: React.FC<BundleModalProps> = ({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate once per open / file set (+ retry when connectivity returns)
   }, [isVisible, bundleData?.files, fetchUrl, isOnline]);
 
-  // Stop audio when modal closes
   useEffect(() => {
-    if (!isVisible && audioSound) {
-      audioSound.stopAsync().catch(() => undefined);
-      audioSound.unloadAsync().catch(() => undefined);
-      setAudioSound(null);
-      setPlayingId(null);
-    }
     if (!isVisible) setFullscreenImageUri(null);
-  }, [isVisible, audioSound]);
+  }, [isVisible]);
 
   useEffect(() => {
     return () => {
@@ -461,9 +531,6 @@ export const BundleModal: React.FC<BundleModalProps> = ({
   };
 
   const isNestedBundle = (file: BundleFile) => {
-    // Only check the type — bundledUrls/files may not be populated yet on first open
-    // (files sourced from the fileMap fallback won't have those fields).
-    // Checking type alone is sufficient and gives the correct color instantly.
     const t = String((file as any)?.type ?? '').toLowerCase();
     return t === 'link' || t === 'bundle' || t === 'linq';
   };
@@ -489,115 +556,10 @@ export const BundleModal: React.FC<BundleModalProps> = ({
     return false;
   };
 
-  /**
-   * Static placeholder for a child whose content has not arrived yet. Deliberately
-   * has no spinner — animations here cost frames on older devices and the row
-   * usually fills in within a few hundred ms.
-   */
   const ChildLoadingIndicator = () => <View style={styles.childPlaceholder} />;
-
-  const formatDuration = (durationMs?: number) => {
-    if (!durationMs || durationMs <= 0) {
-      return "0:00";
-    }
-    const totalSeconds = Math.round(durationMs / 1000);
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-  };
-
-  const handleSliderValueChange = (fileId: string, value: number) => {
-    setAudioProgressMs((prev) => ({ ...prev, [fileId]: value }));
-  };
-
-  const handleSliderSlidingStart = () => {
-    isDraggingRef.current = true;
-  };
-
-  const handleSliderSlidingComplete = async (fileId: string, value: number) => {
-    isDraggingRef.current = false;
-    if (audioSound && playingId === fileId) {
-      try {
-        await audioSound.setPositionAsync(value);
-        setAudioProgressMs((prev) => ({ ...prev, [fileId]: value }));
-      } catch (err) {
-        logSafeError("Failed to seek audio", err);
-      }
-    }
-  };
-
-  const handleAudioToggle = async (file: BundleFile) => {
-    const url = getPreviewUri(file);
-    if (!url || isAudioLoading) return;
-
-    try {
-      setIsAudioLoading(true);
-      if (playingId !== file.id) {
-        if (audioSound) {
-          await audioSound.unloadAsync().catch(() => undefined);
-          setAudioSound(null);
-        }
-        const { sound, status } = await Audio.Sound.createAsync({ uri: url });
-        if (status.isLoaded) {
-          setAudioTotalMs((prev) => ({
-            ...prev,
-            [file.id]: status.durationMillis ?? 0,
-          }));
-          setAudioProgressMs((prev) => ({
-            ...prev,
-            [file.id]: status.positionMillis ?? 0,
-          }));
-        }
-        sound.setOnPlaybackStatusUpdate((status: AVPlaybackStatus) => {
-          if (!status.isLoaded) return;
-          // Only update progress if user is not dragging the slider
-          if (!isDraggingRef.current && "positionMillis" in status) {
-            setAudioProgressMs((prev) => ({
-              ...prev,
-              [file.id]: status.positionMillis ?? 0,
-            }));
-          }
-          if (
-            "durationMillis" in status &&
-            typeof status.durationMillis === "number"
-          ) {
-            setAudioTotalMs((prev) => ({
-              ...prev,
-              [file.id]: status.durationMillis ?? 0,
-            }));
-          }
-          if ((status as any).didJustFinish) {
-            setPlayingId(null);
-            sound.setPositionAsync(0).catch(() => undefined);
-            setAudioProgressMs((prev) => ({ ...prev, [file.id]: 0 }));
-          }
-        });
-        setAudioSound(sound);
-        await sound.playAsync();
-        setPlayingId(file.id);
-      } else {
-        if (!audioSound) return;
-        const status = await audioSound.getStatusAsync();
-        if (status.isLoaded && status.isPlaying) {
-          await audioSound.pauseAsync();
-          setPlayingId(null);
-        } else {
-          await audioSound.playAsync();
-          setPlayingId(file.id);
-        }
-      }
-    } catch (err) {
-      logSafeError("Failed to toggle audio playback", err);
-      Alert.alert("Error", "Failed to play this audio file.");
-    } finally {
-      setIsAudioLoading(false);
-    }
-  };
 
   if (!activeBundle) return null;
 
-  // Nested linqs have no inline preview of their own — only real files count
-  // toward "collapse all / expand all".
   const previewableFiles = (activeBundle?.files ?? []).filter(
     (f) => !isNestedBundle(f)
   );
@@ -616,7 +578,6 @@ export const BundleModal: React.FC<BundleModalProps> = ({
   };
 
   return (
-    // === BundleModal Overlay Container ===
     <Modal
       visible={isVisible}
       animationType="slide"
@@ -636,7 +597,6 @@ export const BundleModal: React.FC<BundleModalProps> = ({
             }
       }
     >
-      {/* === BundleModal Main Card === */}
       <View
         className={`${bundleShellFullscreen ? "" : "bg-background rounded-lg mx-4 w-11/12"}`}
         style={
@@ -645,7 +605,6 @@ export const BundleModal: React.FC<BundleModalProps> = ({
             : { height: "72%", maxHeight: "76%" }
         }
       >
-        {/* === BundleModal Header === */}
         <View
           style={{
             paddingTop: bundleShellFullscreen ? insets.top + 4 : 8,
@@ -716,7 +675,6 @@ export const BundleModal: React.FC<BundleModalProps> = ({
                     activeBundle.contentType
                   )}
                 </Text>
-                {/* Pen icon signals the title itself is tappable to rename. */}
                 <FontAwesomeIcon
                   icon={faPen}
                   size={12}
@@ -763,7 +721,6 @@ export const BundleModal: React.FC<BundleModalProps> = ({
           </View>
         </View>
 
-        {/* === BundleModal Details Body (single scroll container) === */}
         <ScrollView
           className="p-4"
           style={{ flex: 1 }}
@@ -773,7 +730,6 @@ export const BundleModal: React.FC<BundleModalProps> = ({
           }}
           showsVerticalScrollIndicator={true}
         >
-          {/* Top linq metadata — collapsed so the child files start near the top */}
           <View style={{ marginBottom: 10 }}>
             <CollapsibleFileDetails
               summary={`linq · ${formatLinqCreatedDisplay(
@@ -789,66 +745,6 @@ export const BundleModal: React.FC<BundleModalProps> = ({
             />
           </View>
 
-          {/* === Bundle URL === */}
-          {/* Commented out - bundle URLs don't work when opened from mobile app browser */}
-          {/* {activeBundle.url && (
-            <View className="mb-4">
-              <Text className="text-gray-400 text-sm mb-1">URL:</Text>
-              <TouchableOpacity onPress={() => activeBundle.url && openURL(activeBundle.url)}>
-                <Text
-                  className="text-blue-400 text-sm underline"
-                  numberOfLines={1}
-                  ellipsizeMode="middle"
-                >
-                  {activeBundle.url}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )} */}
-         
-
-          {/* === Bundle URLs Section (Collapsible) === */}
-          {/* <View className="mb-4">
-            <TouchableOpacity
-              onPress={() => setIsUrlsExpanded(!isUrlsExpanded)}
-              className="flex-row items-center justify-between mb-1"
-            >
-              <Text className="text-gray-400 text-sm">
-                Linked URLs ({activeBundle.bundledUrls.length}):
-              </Text>
-              <FontAwesomeIcon
-                icon={isUrlsExpanded ? faChevronUp : faChevronDown}
-                size={12}
-                color="#9CA3AF"
-              />
-            </TouchableOpacity>
-            {isUrlsExpanded && (
-              <View>
-            {activeBundle.bundledUrls.map((url, index) => {
-              // Try to find the file ID for this URL from activeBundle.files
-              const file = activeBundle?.files?.find(f => f.url === url);
-              const fileId = file?.id;
-              return (
-                  <TouchableOpacity
-                    key={index}
-                    onPress={() => openURL(url, fileId)}
-                    className="mb-1"
-                  >
-                    <Text
-                      className="text-blue-400 text-sm underline"
-                      numberOfLines={1}
-                      ellipsizeMode="middle"
-                    >
-                      {url}
-                    </Text>
-              </TouchableOpacity>
-            );
-            })}
-              </View>
-            )}
-          </View> */}
-
-          {/* Folder rows — open FileDetail / nested linq on tap; files preview inline by default */}
           <View className="border-t border-gray-600 pt-3">
             <View className="flex-row items-center justify-between mb-2">
               <Text className="text-gray-400 text-sm">
@@ -976,7 +872,6 @@ export const BundleModal: React.FC<BundleModalProps> = ({
                   <Text className="text-gray-400 text-xs ml-2">
                     {isNested ? "linq" : String(file.type ?? "File")}
                   </Text>
-                  {/* Nested linqs have nothing to preview, so no collapse toggle for them. */}
                   {!isNested ? (
                     <TouchableOpacity
                       onPress={() => toggleFileCollapsed(file.id)}
@@ -1001,7 +896,6 @@ export const BundleModal: React.FC<BundleModalProps> = ({
                 </View>
                 </Swipeable>
 
-                {/* === File Preview (shown by default, collapsible per card) === */}
                 {!isNested && !isCollapsed ? (
                   <View className="px-3 pb-3">
                     {isImageFile(file) ? (
@@ -1039,12 +933,7 @@ export const BundleModal: React.FC<BundleModalProps> = ({
                       )
                     ) : isVideoFile(file) ? (
                       getPreviewUri(file) ? (
-                        <Video
-                          source={{ uri: getPreviewUri(file) }}
-                          style={{ width: "100%", height: 190, borderRadius: 12 }}
-                          resizeMode={ResizeMode.CONTAIN}
-                          useNativeControls
-                        />
+                        <InlineVideoItem fileUrl={getPreviewUri(file)} height={190} />
                       ) : isLoadingChild ? (
                         <ChildLoadingIndicator />
                       ) : (
@@ -1079,7 +968,6 @@ export const BundleModal: React.FC<BundleModalProps> = ({
                             </View>
                           );
                         }
-                        // iOS WebView can show file:// PDFs offline; Android needs network or a local viewer.
                         const shouldShowOpenPdfFallback =
                           (Platform.OS === "android" && !isOnline) ||
                           Boolean(pdfTimedOut[file.id]) ||
@@ -1116,7 +1004,6 @@ export const BundleModal: React.FC<BundleModalProps> = ({
                             </View>
                           );
                         }
-                        // Direct PDF URI only — no Google viewer, no JS, no file:// access.
                         return (
                           <View
                             style={{
@@ -1181,57 +1068,7 @@ export const BundleModal: React.FC<BundleModalProps> = ({
                       )
                     ) : isAudioFile(file) ? (
                       getPreviewUri(file) ? (
-                        <>
-                          <TouchableOpacity
-                            onPress={() => handleAudioToggle(file)}
-                            className={`rounded-md px-3 items-center justify-center ${playingId === file.id ? "bg-red-600" : "bg-button-outline"}`}
-                            style={styles.audioButton}
-                            accessibilityRole="button"
-                            accessibilityLabel={
-                              playingId === file.id
-                                ? "Pause recording playback"
-                                : "Play recording"
-                            }
-                            disabled={isAudioLoading}
-                          >
-                            <Text
-                              className={
-                                playingId === file.id
-                                  ? "text-white font-semibold"
-                                  : "text-black font-semibold"
-                              }
-                            >
-                              {playingId === file.id ? "Pause" : "Play"}
-                            </Text>
-                          </TouchableOpacity>
-                          {(audioTotalMs[file.id] ?? 0) > 0 && (
-                            <View style={{ marginTop: 12, marginBottom: 8 }}>
-                              <Slider
-                                style={{ width: "100%", height: 40 }}
-                                minimumValue={0}
-                                maximumValue={audioTotalMs[file.id] || 1}
-                                value={audioProgressMs[file.id] || 0}
-                                minimumTrackTintColor="#D7827E"
-                                maximumTrackTintColor="#666666"
-                                thumbTintColor="#D7827E"
-                                onValueChange={(value) =>
-                                  handleSliderValueChange(file.id, value)
-                                }
-                                onSlidingStart={handleSliderSlidingStart}
-                                onSlidingComplete={(value) =>
-                                  handleSliderSlidingComplete(file.id, value)
-                                }
-                                disabled={playingId !== file.id || isAudioLoading}
-                              />
-                            </View>
-                          )}
-                          <View style={{ marginTop: 8, alignItems: "center" }}>
-                            <Text style={{ color: "white", fontSize: 12 }}>
-                              {formatDuration(audioProgressMs[file.id])} /{" "}
-                              {formatDuration(audioTotalMs[file.id])}
-                            </Text>
-                          </View>
-                        </>
+                        <InlineAudioItem fileUri={getPreviewUri(file)} />
                       ) : isLoadingChild ? (
                         <ChildLoadingIndicator />
                       ) : (
@@ -1314,8 +1151,6 @@ const styles = StyleSheet.create({
   audioButton: {
     minHeight: 48,
   },
-  // Floating at the bottom center of the screen puts the add-files action
-  // within easy thumb reach, instead of a small header icon.
   addFabWrap: {
     position: "absolute",
     left: 0,
