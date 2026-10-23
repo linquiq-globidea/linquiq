@@ -5,3 +5,7 @@
 .env
 .env.local
 .env.*.local
+
+# iOS and android files
+/ios
+/android
