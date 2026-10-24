@@ -1,7 +1,7 @@
 import { ListObjectsV2Command } from "@aws-sdk/client-s3";
-import { eq, sql } from "drizzle-orm";
+import { aql } from "arangojs";
 import { db } from "@/db";
-import { entryTable } from "@/db/schema";
+import { COLLECTIONS } from "@/db/schema";
 import { s3Client, bucketName } from "@/lib/server/s3/module.s3client";
 import { logSafeWarn } from "@/lib/safeLog";
 
@@ -20,10 +20,14 @@ export class QuotaExceededError extends Error {
 }
 
 async function countOwnedEntries(userId: string): Promise<number> {
-  const [row] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(entryTable)
-    .where(eq(entryTable.owner_id, userId));
+  const entriesCol = db.collection(COLLECTIONS.ENTRIES);
+  const cursor = await db.query<{ count: number }>(aql`
+    FOR e IN ${entriesCol}
+      FILTER e.owner_id == ${userId}
+      COLLECT WITH COUNT INTO length
+      RETURN { count: length }
+  `);
+  const row = await cursor.next();
   return Number(row?.count ?? 0);
 }
 
