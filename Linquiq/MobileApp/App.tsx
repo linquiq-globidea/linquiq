@@ -5,7 +5,6 @@ import {
   View,
   Text,
   TouchableOpacity,
-  InteractionManager,
   Platform,
 } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
@@ -1017,7 +1016,7 @@ function AppContent() {
 
   // Warm camera/mic/library native modules so the first tap opens instantly.
   useEffect(() => {
-    InteractionManager.runAfterInteractions(() => {
+    requestIdleCallback(() => {
       void prewarmCaptureModules();
     });
   }, []);
@@ -1656,7 +1655,7 @@ const filteredFiles = useMemo(() => {
       const isCacheSync = syncSource === 'cache';
       if (isServerSync) hasServerDataRef.current = true;
 
-      InteractionManager.runAfterInteractions(async () => {
+      requestIdleCallback(async () => {
         try {
           // After we've shown server-backed data, ignore an *empty* offline SQLite
           // snapshot (avoids wiping the list mid-session). Cache + server must still
@@ -1866,7 +1865,7 @@ const filteredFiles = useMemo(() => {
 
   // Kick off Phase B hydration for all bundles in the background so opens are instant.
   function schedulePreHydration(freshBundles: any[], freshFiles: any[]) {
-    InteractionManager.runAfterInteractions(async () => {
+    requestIdleCallback(async () => {
       await concurrentMap(
         freshBundles,
         async (bundle: any) => {
@@ -2050,7 +2049,7 @@ const filteredFiles = useMemo(() => {
       }
 
       // ── Enrich bundles + pre-hydrate in background (both silent and explicit) ──
-      InteractionManager.runAfterInteractions(async () => {
+      requestIdleCallback(async () => {
         try {
           const enrichT = Date.now();
           const { bundles: freshBundles, files: freshFiles } =
@@ -2071,7 +2070,7 @@ const filteredFiles = useMemo(() => {
           );
 
           // Cleanup and pre-hydration after enrichment settles
-          InteractionManager.runAfterInteractions(() => {
+          requestIdleCallback(() => {
             cleanupEmptyBundles(freshBundles, (deletedIds) => {
               setBundles((prev) => prev.filter((b) => !deletedIds.includes(b.id)));
               // No cache save — SQLite updated by pullSync
