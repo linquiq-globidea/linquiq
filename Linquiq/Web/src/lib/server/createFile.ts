@@ -38,6 +38,7 @@ export const createFile = async (
       type: isLinq ? LINQ_TYPE : file.name.split(".").pop() || "unknown",
       file_id: file.file_id ?? null,
       creator_email: email,
+      created_at: new Date().toISOString(),
     };
 
     if (file.description != null && String(file.description).trim() !== "") {

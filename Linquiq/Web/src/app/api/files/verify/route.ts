@@ -85,9 +85,13 @@ const readTextExtract = async (profileId: string, key: string): Promise<string |
   if (isDev) {
     try {
       const filePath = path.join(process.cwd(), "public", "uploads", key);
-      const text = await readFile(filePath, "utf-8");
-      return text.replace(/<[^>]*>/g, " ").slice(0, SEARCH_EXTRACT_MAX_CHARS);
-    } catch {
+      const fileBuffer = await readFile(filePath);
+      
+      // Force utf-8 conversion and safely slice the first 1000 characters
+      const text = fileBuffer.toString("utf-8");
+      return text.replace(/<[^>]*>/g, " ").slice(0, 1000);
+    } catch (err) {
+      console.error("Local text extraction failed:", err);
       return null;
     }
   }
