@@ -50,7 +50,9 @@
       "expo-audio",
       "expo-video",
       "expo-sqlite",
-      "expo-asset"
+      "expo-asset",
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "extra": {
       "eas": {
