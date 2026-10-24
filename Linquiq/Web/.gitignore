@@ -49,3 +49,5 @@ backup-fancy.sql
 backup
 backup-good.sql
 
+# arangodb 
+arangodb_data/
