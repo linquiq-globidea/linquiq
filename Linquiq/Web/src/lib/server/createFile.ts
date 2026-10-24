@@ -48,12 +48,25 @@ export const createFile = async (
   }
 
   const entriesCol = db.collection(COLLECTIONS.ENTRIES);
+  const edgesCol = db.collection(COLLECTIONS.LINKS);
 
   try {
     const cursor = await db.query<EntryRow>(aql`
       FOR doc IN ${sentFiles}
+        // insert the file document
         INSERT doc INTO ${entriesCol}
-        RETURN NEW
+        LET newEntry = NEW
+        
+        // draw the graph edge connecting the User to the File
+        // _from and _to must be full document IDs (like 'users/user_2ABC...')
+        INSERT {
+          _from: CONCAT('users/', ${userId}), 
+          _to: newEntry._id,
+          synced_at: DATE_NOW()
+        } INTO ${edgesCol}
+        
+        // return the file document for the frontend state
+        RETURN newEntry
     `);
     return await cursor.all();
   } catch (err) {
