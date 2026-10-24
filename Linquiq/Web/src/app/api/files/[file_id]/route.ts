@@ -1,16 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
-import { and, eq } from "drizzle-orm";
+import { aql } from "arangojs";
 import { db } from "@/db";
-import { entryTable } from "@/db/schema";
+import { COLLECTIONS } from "@/db/schema";
 import { getFileDataForUser } from "@/lib/server/getFileData";
 import { s3Client, bucketName } from "../../../../lib/server/s3/module.s3client";
 import { DeleteObjectsCommand } from "@aws-sdk/client-s3";
 import { deleteFile } from "@/lib/server/deleteFile";
 import { getFileUrl } from "@/lib/server/getFileUrl";
 import { sanitizeDisplayName } from "@/lib/server/uploadValidation";
-
-// TODO: if Bundle, also delete all linked files and their data.
 
 export async function GET(
     request: NextRequest, 
@@ -22,7 +20,6 @@ export async function GET(
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
 
-    // 2. Await the params
     const { file_id } = await params;
 
     const fileData = await getFileDataForUser(file_id, userId);
@@ -70,18 +67,15 @@ export async function PATCH(
         );
     }
 
-    await db
-        .update(entryTable)
-        .set({ name })
-        .where(and(eq(entryTable.id, file_id), eq(entryTable.owner_id, userId)));
+    const entriesCol = db.collection(COLLECTIONS.ENTRIES);
+    await db.query(aql`
+        FOR e IN ${entriesCol}
+            FILTER e.id == ${file_id} AND e.owner_id == ${userId}
+            UPDATE e WITH { name: ${name} } IN ${entriesCol}
+    `);
 
     return NextResponse.json({ okay: true, name }, { status: 200 });
 }
-
-
-
-
-
 
 export async function DELETE(request : NextRequest, {params} : {params : Promise<{file_id : string}>}) {
     const { userId } = await auth()
@@ -102,17 +96,16 @@ export async function DELETE(request : NextRequest, {params} : {params : Promise
 
     await deleteFile(file_id);
 
-
-    
-
-    // Delete the file from our bucket
-    const command = new DeleteObjectsCommand({
-        Bucket: bucketName,
-        Delete: {
-            Objects: [file_bucket_id].map(key => ({Key: `${userId}/${key}`})),
-        },
-    });
-    await s3Client.send(command);
+    // Delete the file from our bucket if it has a file_id
+    if (file_bucket_id) {
+        const command = new DeleteObjectsCommand({
+            Bucket: bucketName,
+            Delete: {
+                Objects: [{ Key: `${userId}/${file_bucket_id}` }],
+            },
+        });
+        await s3Client.send(command);
+    }
     
     return NextResponse.json({
         okay: true,

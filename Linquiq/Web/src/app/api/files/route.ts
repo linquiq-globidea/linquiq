@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, inArray } from "drizzle-orm";
+import { aql } from "arangojs";
 import { db } from "@/db";
-import { entryTable, linkTable } from "@/db/schema";
+import { COLLECTIONS, type EntryRow, type LinkRow } from "@/db/schema";
 import { isLinqType } from "@/lib/linqType";
 import { getAuthedUserId } from "@/lib/server/getAuthedUserId";
 
@@ -22,18 +22,25 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
 
-    const files = await db.select({
-        id: entryTable.id,
-        creator_id: entryTable.creator_id,
-        creator_email: entryTable.creator_email,
-        createdAt: entryTable.createdAt,
-        file_id: entryTable.file_id,
-        type: entryTable.type,
-        name: entryTable.name,
-        description: entryTable.description
-    }).from(entryTable).where(
-        eq(entryTable.owner_id, userId!)
-    );
+    const entriesCol = db.collection(COLLECTIONS.ENTRIES);
+    const linksCol = db.collection(COLLECTIONS.LINKS);
+
+    const fileCursor = await db.query<EntryRow>(aql`
+        FOR e IN ${entriesCol}
+            FILTER e.owner_id == ${userId}
+            SORT e.created_at DESC
+            RETURN {
+                id: e.id,
+                creator_id: e.creator_id,
+                creator_email: e.creator_email,
+                createdAt: e.created_at,
+                file_id: e.file_id,
+                type: e.type,
+                name: e.name,
+                description: e.description
+            }
+    `);
+    const files = await fileCursor.all();
 
     const linqIds = files
         .filter((f) => isLinqType(f.type))
@@ -41,13 +48,15 @@ export async function GET(request: NextRequest) {
 
     const childrenByLinq = new Map<string, string[]>();
     if (linqIds.length > 0) {
-        const links = await db
-            .select({
-                from_id: linkTable.from_id,
-                to_id: linkTable.to_id,
-            })
-            .from(linkTable)
-            .where(inArray(linkTable.from_id, linqIds));
+        const linkCursor = await db.query<LinkRow>(aql`
+            FOR l IN ${linksCol}
+                FILTER l.from_id IN ${linqIds}
+                RETURN {
+                    from_id: l.from_id,
+                    to_id: l.to_id
+                }
+        `);
+        const links = await linkCursor.all();
 
         for (const link of links) {
             const fromId = String(link.from_id);

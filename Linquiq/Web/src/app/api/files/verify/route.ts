@@ -10,6 +10,7 @@ import { getAuthedUserId } from "@/lib/server/getAuthedUserId";
 import { db } from "@/db";
 import { createFile } from "@/lib/server/createFile";
 import type { FileData } from "@/lib/Types/Types";
+import type { EntryRow } from "@/db/schema";
 import { logSafeError, logSafeWarn } from "@/lib/safeLog";
 import {
   getFileExtension,
@@ -191,82 +192,81 @@ export async function POST(request: NextRequest) {
       throw new Error(`Batch size must be between 1 and ${MAX_UPLOAD_COUNT}`);
     }
 
-    const result = await db.transaction(async () => {
-      const sentFiles: FileData[] = [];
-      let acceptedBytes = 0;
+    const sentFiles: FileData[] = [];
+    let acceptedBytes = 0;
 
-      if (
-        clientIds !== undefined &&
-        (!Array.isArray(clientIds) || clientIds.length !== keys.length)
-      ) {
-        throw new Error("clientIds must be an array matching keys length!");
+    if (
+      clientIds !== undefined &&
+      (!Array.isArray(clientIds) || clientIds.length !== keys.length)
+    ) {
+      throw new Error("clientIds must be an array matching keys length!");
+    }
+
+    for (let index = 0; index < keys.length; index++) {
+      const fileName = fileNames[index];
+      const key = keys[index];
+      if (typeof fileName !== "string") {
+        throw new Error("All values within fileNames must be strings!");
+      }
+      if (!isAllowedFileName(fileName)) {
+        orphanKeys.push(key);
+        throw new Error("INVALID_FILE_NAME");
       }
 
-      for (let index = 0; index < keys.length; index++) {
-        const fileName = fileNames[index];
-        const key = keys[index];
-        if (typeof fileName !== "string") {
-          throw new Error("All values within fileNames must be strings!");
-        }
-        if (!isAllowedFileName(fileName)) {
-          orphanKeys.push(key);
-          throw new Error("INVALID_FILE_NAME");
+      const head = await headObjectMeta(userId, key, fileName);
+      if (head.ok) {
+        acceptedBytes += head.contentLength;
+        const clientId = parseClientId(clientIds?.[index]);
+        const ext = getFileExtension(fileName);
+        let description: string | undefined;
+        if (isTextSearchableExtension(ext)) {
+          const extract = await readTextExtract(userId, key);
+          if (extract) description = extract;
         }
 
-        const head = await headObjectMeta(userId, key, fileName);
-        if (head.ok) {
-          acceptedBytes += head.contentLength;
-          const clientId = parseClientId(clientIds?.[index]);
-          const ext = getFileExtension(fileName);
-          let description: string | undefined;
-          if (isTextSearchableExtension(ext)) {
-            const extract = await readTextExtract(userId, key);
-            if (extract) description = extract;
-          }
-
-          sentFiles.push({
-            owner_id: userId,
-            creator_id: userId,
-            name: fileName,
-            type: ext || "unknown",
-            file_id: key,
-            ...(clientId ? { id: clientId } : {}),
-            ...(description ? { description } : {}),
-          });
-        } else {
-          orphanKeys.push(key);
-          if (head.reason === "oversized") {
-            throw new Error("FILE_TOO_LARGE");
-          }
-          if (head.reason === "type_mismatch") {
-            throw new Error("INVALID_CONTENT_TYPE");
-          }
-          if (head.reason === "magic_mismatch") {
-            throw new Error("INVALID_FILE_CONTENT");
-          }
+        sentFiles.push({
+          owner_id: userId,
+          creator_id: userId,
+          name: fileName,
+          type: ext || "unknown",
+          file_id: key,
+          ...(clientId ? { id: clientId } : {}),
+          ...(description ? { description } : {}),
+        });
+      } else {
+        orphanKeys.push(key);
+        if (head.reason === "oversized") {
+          throw new Error("FILE_TOO_LARGE");
+        }
+        if (head.reason === "type_mismatch") {
+          throw new Error("INVALID_CONTENT_TYPE");
+        }
+        if (head.reason === "magic_mismatch") {
+          throw new Error("INVALID_FILE_CONTENT");
         }
       }
+    }
 
-      if (sentFiles.length === 0) {
-        throw new Error("FILES_NOT_FOUND");
+    if (sentFiles.length === 0) {
+      throw new Error("FILES_NOT_FOUND");
+    }
+
+    try {
+      await assertCanAddFiles(userId, sentFiles.length, acceptedBytes);
+    } catch (err) {
+      for (const file of sentFiles) {
+        if (file.file_id) orphanKeys.push(file.file_id);
       }
+      throw err;
+    }
 
-      try {
-        await assertCanAddFiles(userId, sentFiles.length, acceptedBytes);
-      } catch (err) {
-        for (const file of sentFiles) {
-          if (file.file_id) orphanKeys.push(file.file_id);
-        }
-        throw err;
-      }
-      const createdEntries = await createFile(sentFiles, userId);
+    const createdEntries: EntryRow[] = await createFile(sentFiles, userId);
 
-      return {
-        createdEntries,
-        totalRequested: keys.length,
-        totalCreated: sentFiles.length,
-      };
-    });
+    const result = {
+      createdEntries,
+      totalRequested: keys.length,
+      totalCreated: sentFiles.length,
+    };
 
     if (result.totalRequested === result.totalCreated) {
       return NextResponse.json(
