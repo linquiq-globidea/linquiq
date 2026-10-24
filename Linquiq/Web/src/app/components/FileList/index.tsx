@@ -52,9 +52,19 @@ export const FilesList = () => {
 
     useEffect(()=>{
         const getFiles = async () => {
-            const response = await fetch("/api/files/")
-            const {data} = await response.json()
-            SetFiles(data)
+            try {
+                const response = await fetch("/api/files/");
+                
+                if (!response.ok) {
+                    console.error("Server returned an error:", response.status);
+                    return; 
+                }
+
+                const { data } = await response.json();
+                SetFiles(data);
+            } catch (error) {
+                console.error("Failed to parse files JSON:", error);
+            }
         }
 
         getFiles()

@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { stat, readFile } from "fs/promises";
+import path from "path";
 import { s3Client, bucketName } from "@/lib/server/s3/module.s3client";
 import {
   DeleteObjectCommand,
@@ -33,12 +35,10 @@ import {
 interface RequestBody {
   keys: string[];
   fileNames: string[];
-  /** Optional client UUIDs (parallel to keys) so offline preview URLs stay stable. */
   clientIds?: string[];
 }
 
-const CLIENT_ID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const CLIENT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function parseClientId(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
@@ -53,33 +53,25 @@ type HeadResult =
       reason: "missing" | "oversized" | "type_mismatch" | "magic_mismatch" | "error";
     };
 
+const isDev = process.env.NODE_ENV === "development";
+
 const s3Key = (profileId: string, key: string) => `${profileId}/${key}`;
 
 const deleteObjectQuietly = async (profileId: string, key: string) => {
+  if (isDev) return; // Skip AWS deletion in local dev
   try {
     await s3Client.send(
-      new DeleteObjectCommand({
-        Bucket: bucketName,
-        Key: s3Key(profileId, key),
-      })
+      new DeleteObjectCommand({ Bucket: bucketName, Key: s3Key(profileId, key) })
     );
   } catch (err) {
     logSafeWarn("verify delete orphan S3 object", err);
   }
 };
 
-const readObjectHeaderBytes = async (
-  profileId: string,
-  key: string,
-  maxBytes = 16
-): Promise<Uint8Array | null> => {
+const readObjectHeaderBytes = async (profileId: string, key: string, maxBytes = 16): Promise<Uint8Array | null> => {
   try {
     const result = await s3Client.send(
-      new GetObjectCommand({
-        Bucket: bucketName,
-        Key: s3Key(profileId, key),
-        Range: `bytes=0-${Math.max(0, maxBytes - 1)}`,
-      })
+      new GetObjectCommand({ Bucket: bucketName, Key: s3Key(profileId, key), Range: `bytes=0-${Math.max(0, maxBytes - 1)}` })
     );
     if (!result.Body) return null;
     const buf = Buffer.from(await result.Body.transformToByteArray());
@@ -89,17 +81,20 @@ const readObjectHeaderBytes = async (
   }
 };
 
-const readTextExtract = async (
-  profileId: string,
-  key: string
-): Promise<string | null> => {
+const readTextExtract = async (profileId: string, key: string): Promise<string | null> => {
+  if (isDev) {
+    try {
+      const filePath = path.join(process.cwd(), "public", "uploads", key);
+      const text = await readFile(filePath, "utf-8");
+      return text.replace(/<[^>]*>/g, " ").slice(0, SEARCH_EXTRACT_MAX_CHARS);
+    } catch {
+      return null;
+    }
+  }
+
   try {
     const result = await s3Client.send(
-      new GetObjectCommand({
-        Bucket: bucketName,
-        Key: s3Key(profileId, key),
-        Range: `bytes=0-${SEARCH_EXTRACT_MAX_CHARS - 1}`,
-      })
+      new GetObjectCommand({ Bucket: bucketName, Key: s3Key(profileId, key), Range: `bytes=0-${SEARCH_EXTRACT_MAX_CHARS - 1}` })
     );
     if (!result.Body) return null;
     const text = await result.Body.transformToString("utf-8");
@@ -109,19 +104,29 @@ const readTextExtract = async (
   }
 };
 
-const headObjectMeta = async (
-  profileId: string,
-  key: string,
-  fileName: string
-): Promise<HeadResult> => {
+const headObjectMeta = async (profileId: string, key: string, fileName: string): Promise<HeadResult> => {
   if (typeof key !== "string") {
     throw new TypeError("All values within keys must be strings");
   }
 
-  const command = new HeadObjectCommand({
-    Bucket: bucketName,
-    Key: s3Key(profileId, key),
-  });
+  // Bypass S3 and check the local file during development!
+  if (isDev) {
+    try {
+      const filePath = path.join(process.cwd(), "public", "uploads", key);
+      const fileStats = await stat(filePath);
+      
+      if (!isAllowedFileSize(fileStats.size)) {
+        return { ok: false, reason: "oversized" };
+      }
+      
+      // Pass the check instantly
+      return { ok: true, contentLength: fileStats.size, contentType: "text/plain" };
+    } catch (err) {
+      return { ok: false, reason: "missing" };
+    }
+  }
+
+  const command = new HeadObjectCommand({ Bucket: bucketName, Key: s3Key(profileId, key) });
 
   try {
     const result = await s3Client.send(command);
@@ -142,17 +147,8 @@ const headObjectMeta = async (
 
     return { ok: true, contentLength, contentType };
   } catch (err: unknown) {
-    if (!(err instanceof S3ServiceException)) {
-      return { ok: false, reason: "missing" };
-    }
-
-    if (
-      err.$metadata?.httpStatusCode === 404 ||
-      err.$metadata?.httpStatusCode === 403
-    ) {
-      return { ok: false, reason: "missing" };
-    }
-
+    if (!(err instanceof S3ServiceException)) return { ok: false, reason: "missing" };
+    if (err.$metadata?.httpStatusCode === 404 || err.$metadata?.httpStatusCode === 403) return { ok: false, reason: "missing" };
     logSafeError("verify headObject", err);
     throw new Error("Couldn't check objects existence");
   }

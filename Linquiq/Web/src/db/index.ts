@@ -1,13 +1,12 @@
-import { Database } from 'arangojs';
+import { Database } from "arangojs";
 
-const db = new Database({
-  url: process.env.ARANGO_URL || 'http://localhost:8530',
-  databaseName: '_system',
-  auth: {
-    username: 'root',
-    password: process.env.ARANGO_ROOT_PASSWORD || '1234',
+export const db = new Database({
+  url: process.env.ARANGO_URL || "http://localhost:8530",
+  auth: { 
+    username: process.env.ARANGO_USER || "root", 
+    password: process.env.ARANGO_PASSWORD || "1234" 
+  },
+  agentOptions: {
+    pipelining: 0, 
   },
 });
-
-export default db;
-export { db };
