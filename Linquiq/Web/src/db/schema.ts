@@ -1,36 +1,35 @@
-import {sql} from 'drizzle-orm'
-import { pgTable, uuid, text, bigserial, timestamp, index } from "drizzle-orm/pg-core";
+// Collection Names
+export const COLLECTIONS = {
+  FILES: 'files',
+  FILE_CONNECTIONS: 'file_connections', 
+} as const;
 
+// Document schema for stored file metadata
+export interface FileDocument {
+  _key?: string;
+  _id?: string;
+  _rev?: string;
+  fileName: string;
+  fileSize?: number;
+  mimeType?: string;
+  s3Key: string;
+  userId?: string;
+  createdAt: string;
+}
 
+// Edge schema for connecting files (hyper-linqs)
+export interface FileConnectionEdge {
+  _key?: string;
+  _id?: string;
+  _from: string; 
+  _to: string;   
+  bundleName?: string;
+  createdAt: string;
+}
 
+// Add these aliases at the bottom of schema.ts to resolve component type errors from migration
+export type Entry = FileDocument;
+export type entryTable = FileDocument;
 
-
-export const entryTable = pgTable("entries", {
-    id : uuid("id").primaryKey().notNull().defaultRandom(),
-    owner_id : text("owner_id").notNull(),
-    creator_id : text("creator_id").notNull(),
-    creator_email :text("creator_email").notNull().default("oops, no email here"),
-    type: text("type").notNull().default("None"),
-    name : text("name").notNull(),
-    description : text("description"),
-    file_id : text("file_id"),
-    createdAt : timestamp("createdAt").default(sql`CURRENT_TIMESTAMP`).notNull(),
-    updatedAt : timestamp("updatedAt").default(sql`CURRENT_TIMESTAMP`).notNull().$onUpdate(()=> new Date(new Date().toISOString()))
-},
-(table)=>[
-    index("creator_idx").on(table.creator_id),
-    index("owner_idx").on(table.owner_id),
-    index("createdAt_x").on(table.createdAt),
-])
-
-export const linkTable = pgTable("links", {
-    id : bigserial("id", {mode : "number"}).primaryKey(),
-    from_id : uuid("from_id").notNull().references(()=>entryTable.id),
-    to_id : uuid("to_id").notNull().references(()=> entryTable.id),
-},
-(table)=>[
-    index("from_idx").on(table.from_id)   
-])
-
-
-
+export type Link = FileConnectionEdge;
+export type linkTable = FileConnectionEdge;

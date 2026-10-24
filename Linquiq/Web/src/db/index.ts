@@ -1,14 +1,13 @@
-import "dotenv/config"
+import { Database } from 'arangojs';
 
-import {drizzle} from "drizzle-orm/node-postgres"
-import * as schema from "./schema"
+const db = new Database({
+  url: process.env.ARANGO_URL || 'http://localhost:8530',
+  databaseName: '_system',
+  auth: {
+    username: 'root',
+    password: process.env.ARANGO_ROOT_PASSWORD || '1234',
+  },
+});
 
-
-export const db = drizzle(process.env.DATABASE_URL!, {schema})
-
-
-export type Entry = typeof schema.entryTable.$inferSelect;
-export type Link = typeof schema.linkTable.$inferSelect;
-
-
-
+export default db;
+export { db };
