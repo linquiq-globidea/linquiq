@@ -35,6 +35,8 @@ jobs:
       - run: npm test
 
       - run: npm run build
+
+      - run: npx tsc --noEmit
         env:
           # Build-time placeholders so Next can compile without real secrets
           NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_ci_placeholder
