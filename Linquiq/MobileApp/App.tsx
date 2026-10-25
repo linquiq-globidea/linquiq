@@ -1895,7 +1895,7 @@ const filteredFiles = useMemo(() => {
         const uri: string = recordingItem?.uri ?? recordingItem?.url ?? "";
         if (!uri) throw new Error("No audio file URI from recorder.");
 
-        const fileName = getDefaultFileName("audio", ".mp3");
+        const fileName = recordingItem.name;
         const localId = newLocalFileId();
 
         // Save locally first (copies to persistent storage + enqueues upload)
@@ -1903,9 +1903,9 @@ const filteredFiles = useMemo(() => {
           localId,
           name: fileName,
           type: "Audio",
-          contentType: "mp3",
+          contentType: "m4a",
           sourceUri: uri,
-          destExt: ".mp3",
+          destExt: ".m4a",
           creator: email,
         });
 
@@ -1915,7 +1915,7 @@ const filteredFiles = useMemo(() => {
             localId,
             name: fileName,
             type: "Audio",
-            contentType: "mp3",
+            contentType: "m4a",
             localUri,
             creator: email,
           }) as any,
@@ -1923,7 +1923,9 @@ const filteredFiles = useMemo(() => {
         ]);
         bumpFileListScrollTop();
 
-        markLocalChangePending();
+markLocalChangePending();
+console.log("[Whisper] About to trigger sync");
+void triggerSync();
       } catch (e: any) {
         logSafeError("Audio save error", e);
         Alert.alert("Error", e?.message ?? "Could not save audio.");
@@ -2496,6 +2498,7 @@ const filteredFiles = useMemo(() => {
       bumpFileListScrollTop();
 
       markLocalChangePending();
+console.log("[Whisper] About to trigger sync");
       t.done(truncateNameForLog(fileName));
     } catch (err: any) {
       t.fail("document save", err);

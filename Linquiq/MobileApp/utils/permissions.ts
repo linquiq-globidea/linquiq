@@ -22,14 +22,14 @@ let prewarmStarted = false;
 
 /** Audio session configuration for expo-audio */
 const RECORDING_AUDIO_MODE = {
-  allowsRecordingIOS: true,
-  playsInSilentModeIOS: true,
+  allowsRecording: true,
+  playsInSilentMode: true,
   staysActiveInBackground: false,
 };
 
 const PLAYBACK_AUDIO_MODE = {
-  allowsRecordingIOS: false,
-  playsInSilentModeIOS: true,
+  allowsRecording: false,
+  playsInSilentMode: true,
   staysActiveInBackground: false,
 };
 
@@ -101,16 +101,15 @@ export async function ensureMicrophonePermission(): Promise<boolean> {
  */
 export async function enterRecordingAudioMode(): Promise<void> {
   if (recordingAudioModeReady) return;
-  await AudioModule.setAudioModeAsync(RECORDING_AUDIO_MODE as any);
+  await AudioModule.setAudioModeAsync(RECORDING_AUDIO_MODE);
   recordingAudioModeReady = true;
 }
 
 /** Release the recording session so playback and other apps behave normally. */
 export async function exitRecordingAudioMode(): Promise<void> {
   recordingAudioModeReady = false;
-  await AudioModule.setAudioModeAsync(PLAYBACK_AUDIO_MODE as any);
+  await AudioModule.setAudioModeAsync(PLAYBACK_AUDIO_MODE);
 }
-
 /** Called on logout so a different account re-checks from scratch. */
 export function resetPermissionCache(): void {
   mediaLibraryGranted = null;

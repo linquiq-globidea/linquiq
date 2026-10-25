@@ -40,6 +40,16 @@ export const CREATE_TABLES_SQL = `
     synced_at     INTEGER
   );
 
+
+  CREATE TABLE IF NOT EXISTS transcriptions (
+    file_id TEXT PRIMARY KEY,
+    text TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'completed',
+    created_at INTEGER NOT NULL
+  );
+
+
+
   CREATE TABLE IF NOT EXISTS outbox (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     op            TEXT NOT NULL,
@@ -117,7 +127,7 @@ export type BundleRow = {
 
 export type OutboxRow = {
   id: number;
-  op: 'upload_file' | 'upload_blob' | 'delete' | 'create_bundle' | 'add_to_bundle' | 'remove_from_bundle' | 'rename_bundle' | 'rename_file';
+  op: 'upload_file' | 'upload_blob' | 'delete' | 'create_bundle' | 'add_to_bundle' | 'remove_from_bundle' | 'rename_bundle' | 'rename_file' | 'transcribe_audio';
   payload: string; // JSON string
   retries: number;
   created_at: number;
