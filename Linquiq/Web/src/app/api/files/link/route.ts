@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
+import { aql } from "arangojs";
 import { db } from "@/db";
-import { and, eq } from "drizzle-orm";
-import { linkTable } from "@/db/schema";
+import { COLLECTIONS, type LinkRow } from "@/db/schema";
 import { isFileOwner } from "@/lib/server/getFileOwnership";
 import { MAX_LINK_BATCH } from "@/lib/server/userQuota";
 
@@ -31,6 +31,8 @@ export async function POST(request: NextRequest) {
         );
     }
 
+    const linksCol = db.collection(COLLECTIONS.LINKS);
+
     for (const link of linksArray) {
         const { file_to, file_from } = link;
         if (typeof file_to !== "string" || typeof file_from !== "string") {
@@ -49,17 +51,30 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        const existingLink = await db
-            .select()
-            .from(linkTable)
-            .where(and(eq(linkTable.to_id, file_to), eq(linkTable.from_id, file_from)));
+        // Check for existing link
+        const existingCursor = await db.query<LinkRow>(aql`
+            FOR l IN ${linksCol}
+                FILTER l.to_id == ${file_to} AND l.from_id == ${file_from}
+                LIMIT 1
+                RETURN l
+        `);
+        const existingLink = await existingCursor.all();
+
         if (existingLink.length > 0) {
             continue;
         }
-        await db.insert(linkTable).values({
-            to_id: file_to,
-            from_id: file_from,
-        });
+
+        const fromVertex = `${COLLECTIONS.ENTRIES}/${file_from}`;
+        const toVertex = `${COLLECTIONS.ENTRIES}/${file_to}`;
+
+        await db.query(aql`
+            INSERT {
+                _from: ${fromVertex},
+                _to: ${toVertex},
+                from_id: ${file_from},
+                to_id: ${file_to}
+            } INTO ${linksCol}
+        `);
     }
 
     return NextResponse.json(
@@ -103,6 +118,8 @@ export async function DELETE(request: NextRequest) {
         );
     }
 
+    const linksCol = db.collection(COLLECTIONS.LINKS);
+
     for (const link of linksArray) {
         const { file_to, file_from } = link;
         if (typeof file_to !== "string" || typeof file_from !== "string") {
@@ -121,9 +138,11 @@ export async function DELETE(request: NextRequest) {
             );
         }
 
-        await db
-            .delete(linkTable)
-            .where(and(eq(linkTable.to_id, file_to), eq(linkTable.from_id, file_from)));
+        await db.query(aql`
+            FOR l IN ${linksCol}
+                FILTER l.to_id == ${file_to} AND l.from_id == ${file_from}
+                REMOVE l IN ${linksCol}
+        `);
     }
 
     return NextResponse.json(

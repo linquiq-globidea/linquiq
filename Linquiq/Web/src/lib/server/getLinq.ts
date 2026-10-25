@@ -1,12 +1,10 @@
 "use server";
 import { auth } from "@clerk/nextjs/server";
-import type { entryTable } from "@/db/schema";
+import type { EntryRow } from "@/db/schema"; // <-- Updated import
 import { isLinqType } from "@/lib/linqType";
 import { getFileDataForUser } from "./getFileData";
 import { getFileUrl } from "./getFileUrl";
 import { getLinks } from "./getLinks";
-
-type EntryRow = typeof entryTable.$inferSelect;
 
 export type LinqMember = {
   url: string | undefined;

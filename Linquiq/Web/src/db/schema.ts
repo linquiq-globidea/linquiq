@@ -1,36 +1,65 @@
-import {sql} from 'drizzle-orm'
-import { pgTable, uuid, text, bigserial, timestamp, index } from "drizzle-orm/pg-core";
+export const COLLECTIONS = {
+  ENTRIES: "entries",
+  LINKS: "links",
+} as const;
 
+export interface EntryRow {
+  _key?: string;
+  _id?: string;
+  _rev?: string;
+  id: string;
+  owner_id: string;
+  creator_id: string;
+  name: string;
+  type: string;
+  file_id: string | null;
+  creator_email: string;
+  description?: string | null;
+  created_at?: string;
+  createdAt?: string; // For compatibility with older code that uses camelCase (I think the UI?)
+}
 
+export interface EntryInsert {
+  _key?: string;
+  id?: string;
+  owner_id: string;
+  creator_id: string;
+  name: string;
+  type: string;
+  file_id?: string | null;
+  creator_email: string;
+  description?: string | null;
+  created_at?: string;
+}
 
+export interface LinkRow {
+  _key?: string;
+  _id?: string;
+  _rev?: string;
+  _from: string; // "entries/<from_id>"
+  _to: string;   // "entries/<to_id>"
+  from_id: string;
+  to_id: string;
+}
 
+export interface LinkInsert {
+  _key?: string;
+  _from?: string;
+  _to?: string;
+  from_id: string;
+  to_id: string;
+}
 
-export const entryTable = pgTable("entries", {
-    id : uuid("id").primaryKey().notNull().defaultRandom(),
-    owner_id : text("owner_id").notNull(),
-    creator_id : text("creator_id").notNull(),
-    creator_email :text("creator_email").notNull().default("oops, no email here"),
-    type: text("type").notNull().default("None"),
-    name : text("name").notNull(),
-    description : text("description"),
-    file_id : text("file_id"),
-    createdAt : timestamp("createdAt").default(sql`CURRENT_TIMESTAMP`).notNull(),
-    updatedAt : timestamp("updatedAt").default(sql`CURRENT_TIMESTAMP`).notNull().$onUpdate(()=> new Date(new Date().toISOString()))
-},
-(table)=>[
-    index("creator_idx").on(table.creator_id),
-    index("owner_idx").on(table.owner_id),
-    index("createdAt_x").on(table.createdAt),
-])
+// Preserves compatibility with `typeof entryTable.$inferSelect` across components
+export const entryTable = {
+  $inferSelect: {} as EntryRow,
+  $inferInsert: {} as EntryInsert,
+};
 
-export const linkTable = pgTable("links", {
-    id : bigserial("id", {mode : "number"}).primaryKey(),
-    from_id : uuid("from_id").notNull().references(()=>entryTable.id),
-    to_id : uuid("to_id").notNull().references(()=> entryTable.id),
-},
-(table)=>[
-    index("from_idx").on(table.from_id)   
-])
+export const linkTable = {
+  $inferSelect: {} as LinkRow,
+  $inferInsert: {} as LinkInsert,
+};
 
-
-
+export type entryTable = typeof entryTable;
+export type linkTable = typeof linkTable;

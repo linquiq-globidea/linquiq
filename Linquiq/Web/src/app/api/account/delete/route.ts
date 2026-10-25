@@ -5,9 +5,9 @@ import {
   DeleteObjectsCommand,
   ListObjectsV2Command,
 } from "@aws-sdk/client-s3";
-import { eq, inArray } from "drizzle-orm";
+import { aql } from "arangojs";
 import { db } from "@/db";
-import { entryTable, linkTable } from "@/db/schema";
+import { COLLECTIONS } from "@/db/schema";
 import { s3Client, bucketName } from "@/lib/server/s3/module.s3client";
 import { logSafeError } from "@/lib/safeLog";
 
@@ -46,20 +46,32 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const rows = await db
-      .select({ id: entryTable.id })
-      .from(entryTable)
-      .where(eq(entryTable.owner_id, userId));
+    const entriesCol = db.collection(COLLECTIONS.ENTRIES);
+    const linksCol = db.collection(COLLECTIONS.LINKS);
+
+    // Fetch user file IDs
+    const fileCursor = await db.query<{ id: string }>(aql`
+      FOR e IN ${entriesCol}
+        FILTER e.owner_id == ${userId}
+        RETURN { id: e.id }
+    `);
+    const rows = await fileCursor.all();
     const ids = rows.map((r) => r.id);
 
     if (ids.length > 0) {
-      await db
-        .delete(linkTable)
-        .where(
-          inArray(linkTable.from_id, ids)
-        );
-      await db.delete(linkTable).where(inArray(linkTable.to_id, ids));
-      await db.delete(entryTable).where(eq(entryTable.owner_id, userId));
+      // Remove links associated with user files
+      await db.query(aql`
+        FOR l IN ${linksCol}
+          FILTER l.from_id IN ${ids} OR l.to_id IN ${ids}
+          REMOVE l IN ${linksCol}
+      `);
+
+      // Remove user entries
+      await db.query(aql`
+        FOR e IN ${entriesCol}
+          FILTER e.owner_id == ${userId}
+          REMOVE e IN ${entriesCol}
+      `);
     }
 
     try {

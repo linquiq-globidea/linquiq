@@ -1,15 +1,12 @@
 services:
-    postgres:
-        image: postgres:latest
+    arangodb:
+        image: arangodb:latest
         environment:
-            POSTGRES_USER: postgres
-            POSTGRES_PASSWORD: 1234
-            POSTGRES_DB: connectwork
+            ARANGO_ROOT_PASSWORD: 1234
         ports:
-            - "5432:5432"
+            - "8530:8529"
         volumes:
-            - ./data:/var/lib/postgresql
-            # - ./init-scripts:/docker-entrypoint-initdb.d
+            - ./arangodb_data:/var/lib/arangodb3
     redis:
         image: redis:latest
         ports:
@@ -19,5 +16,5 @@ services:
         command: redis-server --appendonly yes
         restart: always
 volumes:
-    data:
+    arangodb_data:
     redis:

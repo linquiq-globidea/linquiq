@@ -10,6 +10,8 @@ import {
   normalizeMimeType,
   safeContentDispositionFilename,
 } from "@/lib/server/uploadValidation";
+import { readFile, stat } from "fs/promises";
+import path from "path";
 
 /**
  * Authenticated same-origin content stream.
@@ -30,6 +32,42 @@ export async function GET(
     return NextResponse.json({ message: "File not found" }, { status: 404 });
   }
 
+  const safeName = safeContentDispositionFilename(fileData.name);
+  const fallbackMime = mimeForFileName(fileData.name) || "application/octet-stream";
+  const isDev = process.env.NODE_ENV === "development";
+
+  // --- LOCAL DEVELOPMENT BYPASS ---
+  if (isDev) {
+    try {
+      const filePath = path.join(process.cwd(), "public", "uploads", fileData.file_id);
+      const fileStats = await stat(filePath);
+
+      if (fileStats.size > MAX_FILE_BYTES) {
+        return NextResponse.json({ message: "File too large" }, { status: 413 });
+      }
+
+      const fileBuffer = await readFile(filePath);
+
+      return new NextResponse(fileBuffer, {
+        status: 200,
+        headers: {
+          "Content-Type": fallbackMime,
+          "Content-Length": String(fileStats.size),
+          "Content-Disposition": `inline; filename="${safeName}"`,
+          "Cache-Control": "private, max-age=60",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    } catch (err) {
+      logSafeError("local content stream", err);
+      return NextResponse.json(
+        { message: "Error reading file content" },
+        { status: 500 }
+      );
+    }
+  }
+
+  // --- PRODUCTION AWS S3 LOGIC ---
   try {
     const objectKey = `${userId}/${fileData.file_id}`;
     const head = await s3Client.send(
@@ -54,12 +92,7 @@ export async function GET(
     }
 
     const bytes = await result.Body.transformToByteArray();
-    const fallbackMime =
-      mimeForFileName(fileData.name) || "application/octet-stream";
-    const contentType =
-      normalizeMimeType(result.ContentType) || fallbackMime;
-
-    const safeName = safeContentDispositionFilename(fileData.name);
+    const contentType = normalizeMimeType(result.ContentType) || fallbackMime;
 
     return new NextResponse(Buffer.from(bytes), {
       status: 200,

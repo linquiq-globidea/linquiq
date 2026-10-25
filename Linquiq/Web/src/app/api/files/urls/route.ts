@@ -1,17 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthedUserId } from "@/lib/server/getAuthedUserId";
-import { and, eq, inArray } from "drizzle-orm";
+import { aql } from "arangojs";
 import { db } from "@/db";
-import { entryTable } from "@/db/schema";
+import { COLLECTIONS, type EntryRow } from "@/db/schema";
 import { genPresignedUrl } from "@/lib/server/s3/module.genPresignedUrl";
 import { isEntryUuid, isLinqType } from "@/lib/linqType";
 
 const MAX_IDS = 40;
 
 /**
- * POST /api/files/urls
- * Body: { ids: string[] }
- * Returns: { urls: Record<string, string> } — missing/unauthorized ids omitted.
+- POST /api/files/urls
+- Body: { ids: string[] }
+- Returns: { urls: Record<string, string> } — missing/unauthorized ids omitted.
  */
 export async function POST(req: NextRequest) {
   const userId = await getAuthedUserId(req);
@@ -43,14 +43,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ urls: {} }, { status: 200 });
   }
 
-  const rows = await db
-    .select({
-      id: entryTable.id,
-      file_id: entryTable.file_id,
-      type: entryTable.type,
-    })
-    .from(entryTable)
-    .where(and(eq(entryTable.owner_id, userId), inArray(entryTable.id, ids)));
+  const entriesCol = db.collection(COLLECTIONS.ENTRIES);
+  const cursor = await db.query<EntryRow>(aql`
+    FOR e IN ${entriesCol}
+      FILTER e.owner_id == ${userId} AND e.id IN ${ids}
+      RETURN {
+        id: e.id,
+        file_id: e.file_id,
+        type: e.type
+      }
+  `);
+  const rows = await cursor.all();
 
   const urls: Record<string, string> = {};
   await Promise.all(

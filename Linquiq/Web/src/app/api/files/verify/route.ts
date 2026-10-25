@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { stat, readFile } from "fs/promises";
+import path from "path";
 import { s3Client, bucketName } from "@/lib/server/s3/module.s3client";
 import {
   DeleteObjectCommand,
@@ -10,6 +12,7 @@ import { getAuthedUserId } from "@/lib/server/getAuthedUserId";
 import { db } from "@/db";
 import { createFile } from "@/lib/server/createFile";
 import type { FileData } from "@/lib/Types/Types";
+import type { EntryRow } from "@/db/schema";
 import { logSafeError, logSafeWarn } from "@/lib/safeLog";
 import {
   getFileExtension,
@@ -32,12 +35,10 @@ import {
 interface RequestBody {
   keys: string[];
   fileNames: string[];
-  /** Optional client UUIDs (parallel to keys) so offline preview URLs stay stable. */
   clientIds?: string[];
 }
 
-const CLIENT_ID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const CLIENT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function parseClientId(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
@@ -52,33 +53,25 @@ type HeadResult =
       reason: "missing" | "oversized" | "type_mismatch" | "magic_mismatch" | "error";
     };
 
+const isDev = process.env.NODE_ENV === "development";
+
 const s3Key = (profileId: string, key: string) => `${profileId}/${key}`;
 
 const deleteObjectQuietly = async (profileId: string, key: string) => {
+  if (isDev) return; // Skip AWS deletion in local dev
   try {
     await s3Client.send(
-      new DeleteObjectCommand({
-        Bucket: bucketName,
-        Key: s3Key(profileId, key),
-      })
+      new DeleteObjectCommand({ Bucket: bucketName, Key: s3Key(profileId, key) })
     );
   } catch (err) {
     logSafeWarn("verify delete orphan S3 object", err);
   }
 };
 
-const readObjectHeaderBytes = async (
-  profileId: string,
-  key: string,
-  maxBytes = 16
-): Promise<Uint8Array | null> => {
+const readObjectHeaderBytes = async (profileId: string, key: string, maxBytes = 16): Promise<Uint8Array | null> => {
   try {
     const result = await s3Client.send(
-      new GetObjectCommand({
-        Bucket: bucketName,
-        Key: s3Key(profileId, key),
-        Range: `bytes=0-${Math.max(0, maxBytes - 1)}`,
-      })
+      new GetObjectCommand({ Bucket: bucketName, Key: s3Key(profileId, key), Range: `bytes=0-${Math.max(0, maxBytes - 1)}` })
     );
     if (!result.Body) return null;
     const buf = Buffer.from(await result.Body.transformToByteArray());
@@ -88,17 +81,24 @@ const readObjectHeaderBytes = async (
   }
 };
 
-const readTextExtract = async (
-  profileId: string,
-  key: string
-): Promise<string | null> => {
+const readTextExtract = async (profileId: string, key: string): Promise<string | null> => {
+  if (isDev) {
+    try {
+      const filePath = path.join(process.cwd(), "public", "uploads", key);
+      const fileBuffer = await readFile(filePath);
+      
+      // Force utf-8 conversion and safely slice the first 1000 characters
+      const text = fileBuffer.toString("utf-8");
+      return text.replace(/<[^>]*>/g, " ").slice(0, 1000);
+    } catch (err) {
+      console.error("Local text extraction failed:", err);
+      return null;
+    }
+  }
+
   try {
     const result = await s3Client.send(
-      new GetObjectCommand({
-        Bucket: bucketName,
-        Key: s3Key(profileId, key),
-        Range: `bytes=0-${SEARCH_EXTRACT_MAX_CHARS - 1}`,
-      })
+      new GetObjectCommand({ Bucket: bucketName, Key: s3Key(profileId, key), Range: `bytes=0-${SEARCH_EXTRACT_MAX_CHARS - 1}` })
     );
     if (!result.Body) return null;
     const text = await result.Body.transformToString("utf-8");
@@ -108,19 +108,29 @@ const readTextExtract = async (
   }
 };
 
-const headObjectMeta = async (
-  profileId: string,
-  key: string,
-  fileName: string
-): Promise<HeadResult> => {
+const headObjectMeta = async (profileId: string, key: string, fileName: string): Promise<HeadResult> => {
   if (typeof key !== "string") {
     throw new TypeError("All values within keys must be strings");
   }
 
-  const command = new HeadObjectCommand({
-    Bucket: bucketName,
-    Key: s3Key(profileId, key),
-  });
+  // Bypass S3 and check the local file during development!
+  if (isDev) {
+    try {
+      const filePath = path.join(process.cwd(), "public", "uploads", key);
+      const fileStats = await stat(filePath);
+      
+      if (!isAllowedFileSize(fileStats.size)) {
+        return { ok: false, reason: "oversized" };
+      }
+      
+      // Pass the check instantly
+      return { ok: true, contentLength: fileStats.size, contentType: "text/plain" };
+    } catch (err) {
+      return { ok: false, reason: "missing" };
+    }
+  }
+
+  const command = new HeadObjectCommand({ Bucket: bucketName, Key: s3Key(profileId, key) });
 
   try {
     const result = await s3Client.send(command);
@@ -141,17 +151,8 @@ const headObjectMeta = async (
 
     return { ok: true, contentLength, contentType };
   } catch (err: unknown) {
-    if (!(err instanceof S3ServiceException)) {
-      return { ok: false, reason: "missing" };
-    }
-
-    if (
-      err.$metadata?.httpStatusCode === 404 ||
-      err.$metadata?.httpStatusCode === 403
-    ) {
-      return { ok: false, reason: "missing" };
-    }
-
+    if (!(err instanceof S3ServiceException)) return { ok: false, reason: "missing" };
+    if (err.$metadata?.httpStatusCode === 404 || err.$metadata?.httpStatusCode === 403) return { ok: false, reason: "missing" };
     logSafeError("verify headObject", err);
     throw new Error("Couldn't check objects existence");
   }
@@ -191,82 +192,81 @@ export async function POST(request: NextRequest) {
       throw new Error(`Batch size must be between 1 and ${MAX_UPLOAD_COUNT}`);
     }
 
-    const result = await db.transaction(async () => {
-      const sentFiles: FileData[] = [];
-      let acceptedBytes = 0;
+    const sentFiles: FileData[] = [];
+    let acceptedBytes = 0;
 
-      if (
-        clientIds !== undefined &&
-        (!Array.isArray(clientIds) || clientIds.length !== keys.length)
-      ) {
-        throw new Error("clientIds must be an array matching keys length!");
+    if (
+      clientIds !== undefined &&
+      (!Array.isArray(clientIds) || clientIds.length !== keys.length)
+    ) {
+      throw new Error("clientIds must be an array matching keys length!");
+    }
+
+    for (let index = 0; index < keys.length; index++) {
+      const fileName = fileNames[index];
+      const key = keys[index];
+      if (typeof fileName !== "string") {
+        throw new Error("All values within fileNames must be strings!");
+      }
+      if (!isAllowedFileName(fileName)) {
+        orphanKeys.push(key);
+        throw new Error("INVALID_FILE_NAME");
       }
 
-      for (let index = 0; index < keys.length; index++) {
-        const fileName = fileNames[index];
-        const key = keys[index];
-        if (typeof fileName !== "string") {
-          throw new Error("All values within fileNames must be strings!");
-        }
-        if (!isAllowedFileName(fileName)) {
-          orphanKeys.push(key);
-          throw new Error("INVALID_FILE_NAME");
+      const head = await headObjectMeta(userId, key, fileName);
+      if (head.ok) {
+        acceptedBytes += head.contentLength;
+        const clientId = parseClientId(clientIds?.[index]);
+        const ext = getFileExtension(fileName);
+        let description: string | undefined;
+        if (isTextSearchableExtension(ext)) {
+          const extract = await readTextExtract(userId, key);
+          if (extract) description = extract;
         }
 
-        const head = await headObjectMeta(userId, key, fileName);
-        if (head.ok) {
-          acceptedBytes += head.contentLength;
-          const clientId = parseClientId(clientIds?.[index]);
-          const ext = getFileExtension(fileName);
-          let description: string | undefined;
-          if (isTextSearchableExtension(ext)) {
-            const extract = await readTextExtract(userId, key);
-            if (extract) description = extract;
-          }
-
-          sentFiles.push({
-            owner_id: userId,
-            creator_id: userId,
-            name: fileName,
-            type: ext || "unknown",
-            file_id: key,
-            ...(clientId ? { id: clientId } : {}),
-            ...(description ? { description } : {}),
-          });
-        } else {
-          orphanKeys.push(key);
-          if (head.reason === "oversized") {
-            throw new Error("FILE_TOO_LARGE");
-          }
-          if (head.reason === "type_mismatch") {
-            throw new Error("INVALID_CONTENT_TYPE");
-          }
-          if (head.reason === "magic_mismatch") {
-            throw new Error("INVALID_FILE_CONTENT");
-          }
+        sentFiles.push({
+          owner_id: userId,
+          creator_id: userId,
+          name: fileName,
+          type: ext || "unknown",
+          file_id: key,
+          ...(clientId ? { id: clientId } : {}),
+          ...(description ? { description } : {}),
+        });
+      } else {
+        orphanKeys.push(key);
+        if (head.reason === "oversized") {
+          throw new Error("FILE_TOO_LARGE");
+        }
+        if (head.reason === "type_mismatch") {
+          throw new Error("INVALID_CONTENT_TYPE");
+        }
+        if (head.reason === "magic_mismatch") {
+          throw new Error("INVALID_FILE_CONTENT");
         }
       }
+    }
 
-      if (sentFiles.length === 0) {
-        throw new Error("FILES_NOT_FOUND");
+    if (sentFiles.length === 0) {
+      throw new Error("FILES_NOT_FOUND");
+    }
+
+    try {
+      await assertCanAddFiles(userId, sentFiles.length, acceptedBytes);
+    } catch (err) {
+      for (const file of sentFiles) {
+        if (file.file_id) orphanKeys.push(file.file_id);
       }
+      throw err;
+    }
 
-      try {
-        await assertCanAddFiles(userId, sentFiles.length, acceptedBytes);
-      } catch (err) {
-        for (const file of sentFiles) {
-          if (file.file_id) orphanKeys.push(file.file_id);
-        }
-        throw err;
-      }
-      const createdEntries = await createFile(sentFiles, userId);
+    const createdEntries: EntryRow[] = await createFile(sentFiles, userId);
 
-      return {
-        createdEntries,
-        totalRequested: keys.length,
-        totalCreated: sentFiles.length,
-      };
-    });
+    const result = {
+      createdEntries,
+      totalRequested: keys.length,
+      totalCreated: sentFiles.length,
+    };
 
     if (result.totalRequested === result.totalCreated) {
       return NextResponse.json(

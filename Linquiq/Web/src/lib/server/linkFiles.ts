@@ -1,12 +1,13 @@
+import { aql } from "arangojs";
 import { db } from "@/db";
-import { linkTable } from "@/db/schema";
+import { COLLECTIONS, type LinkRow } from "@/db/schema";
 import { isFileOwner } from "./getFileOwnership";
 
 export const linkFiles = async (
     to_ids: string[],
     from_id: string,
     userId: string
-): Promise<typeof linkTable.$inferSelect[]> => {
+): Promise<LinkRow[]> => {
     if (!(await isFileOwner(from_id, userId))) {
         throw new Error("FORBIDDEN");
     }
@@ -17,18 +18,29 @@ export const linkFiles = async (
         }
     }
 
-    const links: typeof linkTable.$inferSelect[] = [];
+    const linksCol = db.collection(COLLECTIONS.LINKS);
+    const createdLinks: LinkRow[] = [];
+
     for (const to_id of to_ids) {
         if (to_id === from_id) continue;
-        const link = await db
-            .insert(linkTable)
-            .values({
-                to_id,
-                from_id,
-            })
-            .returning();
-        links.push(link[0]);
+
+        const fromVertex = `${COLLECTIONS.ENTRIES}/${from_id}`;
+        const toVertex = `${COLLECTIONS.ENTRIES}/${to_id}`;
+
+        const cursor = await db.query<LinkRow>(aql`
+            INSERT {
+                _from: ${fromVertex},
+                _to: ${toVertex},
+                from_id: ${from_id},
+                to_id: ${to_id}
+            } INTO ${linksCol}
+            RETURN NEW
+        `);
+        const inserted = await cursor.next();
+        if (inserted) {
+            createdLinks.push(inserted);
+        }
     }
 
-    return links;
+    return createdLinks;
 };

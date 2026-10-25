@@ -1,15 +1,30 @@
-import { db } from "@/db"
-import { linkTable, entryTable } from "@/db/schema"
-import { eq } from "drizzle-orm"
+import { aql } from "arangojs";
+import { db } from "@/db";
+import { COLLECTIONS, type EntryRow, type LinkRow } from "@/db/schema";
 
-export const getLinks = async (file_id: string) => {
-    const links = await db
-        .select()
-        .from(linkTable)
-        .where(eq(linkTable.from_id, file_id))
-        .innerJoin(entryTable, eq(linkTable.to_id, entryTable.id));
-        // .innerJoin(entryTable, eq(linkTable.to_id, entryTable.id))
-
-
-    return links
+export interface JoinedLinkResult {
+  links: LinkRow;
+  entries: EntryRow;
+  linkTable: LinkRow;
+  entryTable: EntryRow;
 }
+
+export const getLinks = async (file_id: string): Promise<JoinedLinkResult[]> => {
+  const linksCol = db.collection(COLLECTIONS.LINKS);
+  const entriesCol = db.collection(COLLECTIONS.ENTRIES);
+
+  const cursor = await db.query<JoinedLinkResult>(aql`
+    FOR l IN ${linksCol}
+      FILTER l.from_id == ${file_id}
+      FOR e IN ${entriesCol}
+        FILTER e.id == l.to_id
+        RETURN {
+          links: l,
+          entries: e,
+          linkTable: l,
+          entryTable: e
+        }
+  `);
+
+  return await cursor.all();
+};

@@ -1,8 +1,8 @@
 import { auth } from "@clerk/nextjs/server"
 import { NextRequest, NextResponse } from "next/server"
-import { eq } from "drizzle-orm"
+import { aql } from "arangojs"
 import { db } from "@/db"
-import { entryTable, linkTable } from "@/db/schema"
+import { COLLECTIONS, type EntryRow, type LinkRow } from "@/db/schema"
 import { s3Client, bucketName } from "@/lib/server/s3/module.s3client"
 import { GetObjectCommand } from "@aws-sdk/client-s3"
 import {
@@ -101,13 +101,19 @@ export async function GET(request: NextRequest) {
 
     const queryLower = q.toLowerCase()
 
-    // grab all files owned by this user
-    const allFiles = await db.select().from(entryTable).where(
-        eq(entryTable.owner_id, userId)
-    )
+    const entriesCol = db.collection(COLLECTIONS.ENTRIES)
+    const linksCol = db.collection(COLLECTIONS.LINKS)
+
+    // grab all files owned by this user via AQL
+    const fileCursor = await db.query<EntryRow>(aql`
+        FOR e IN ${entriesCol}
+            FILTER e.owner_id == ${userId}
+            RETURN e
+    `)
+    const allFiles = await fileCursor.all()
 
     type SearchResult = {
-        file: typeof allFiles[0],
+        file: EntryRow,
         matchedIn: "name" | "content" | "linked-content",
         snippet: string | null,
         matchedChildName?: string
@@ -118,9 +124,9 @@ export async function GET(request: NextRequest) {
 
     // Collect text files that need content search (after name miss)
     type TextJob = {
-        file: typeof allFiles[0]
+        file: EntryRow
         kind: "self" | "linq"
-        child?: typeof allFiles[0]
+        child?: EntryRow
     }
     const textJobs: TextJob[] = []
 
@@ -140,11 +146,14 @@ export async function GET(request: NextRequest) {
 
         // 3) check linq linked files (names first; queue text)
         if (isLinqType(file.type)) {
-            const links = await db
-                .select()
-                .from(linkTable)
-                .where(eq(linkTable.from_id, file.id))
-                .innerJoin(entryTable, eq(linkTable.to_id, entryTable.id))
+            const linkCursor = await db.query<{ entries: EntryRow }>(aql`
+                FOR l IN ${linksCol}
+                    FILTER l.from_id == ${file.id}
+                    FOR c IN ${entriesCol}
+                        FILTER c.id == l.to_id
+                        RETURN { entries: c }
+            `)
+            const links = await linkCursor.all()
 
             let nameHit = false
             for (const link of links) {

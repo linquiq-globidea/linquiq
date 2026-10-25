@@ -66,16 +66,20 @@ export async function POST(request: NextRequest) {
   try {
     for (const meta of metas) {
       const key = crypto.randomBytes(16).toString("hex");
-      urls.push(
-        await genPresignedUrl({
-          profile_id: userId,
-          key,
-          method: "PUT",
-          expirationInSec: 300,
-          contentType: meta.contentType,
-          contentLength: meta.contentLength,
-        })
-      );
+
+      // TEMPORARILY force local development upload
+      urls.push(`http://localhost:3000/api/files/local-upload?key=${key}`);
+
+      // urls.push(
+      //   await genPresignedUrl({
+      //     profile_id: userId,
+      //     key,
+      //     method: "PUT",
+      //     expirationInSec: 300,
+      //     contentType: meta.contentType,
+      //     contentLength: meta.contentLength,
+      //   })
+      // );
       keys.push(key);
       contentTypes.push(meta.contentType);
       contentLengths.push(meta.contentLength);
