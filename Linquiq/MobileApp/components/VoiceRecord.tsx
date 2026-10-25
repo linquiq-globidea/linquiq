@@ -1,13 +1,6 @@
-/**
- * VoiceRecord Hook
- *
- * - Countdown, start/stop, duration tracking
- * - Returns a FileItem that matches the shape your app expects
- * - Ensures unique .mp3 filename and correct creator email
- */
 import { useState, useRef, useEffect } from "react";
 import { Alert } from "react-native";
-import { Audio } from "expo-av";
+import { useAudioRecorder, AudioModule, RecordingPresets } from "expo-audio";
 import { formatDateTime } from "../utils/helpers";
 import {
   ensureMicrophonePermission,
@@ -75,10 +68,12 @@ export const useVoiceRecord = ({
   const [countdownSeconds, setCountdownSeconds] = useState(recordingDuration);
   const [recordingElapsed, setRecordingElapsed] = useState(0);
 
-  const recordingRef = useRef<Audio.Recording | null>(null);
+  // Initialize expo-audio recorder using high quality preset
+  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  
   const isPreparingRef = useRef<boolean>(false);
-  const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const recordingTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const countdownIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const clearCountdown = () => {
     if (countdownIntervalRef.current) {
@@ -122,35 +117,10 @@ export const useVoiceRecord = ({
       await enterRecordingAudioMode();
       t.step("audio session ready");
 
-      const recording = new Audio.Recording();
-      // Use custom options to try to get MP3 format
-      // Note: iOS will always be m4a, but Android might support MP3 with different settings
-      await recording.prepareToRecordAsync({
-        android: {
-          extension: '.mp3',
-          outputFormat: Audio.AndroidOutputFormat.MPEG_4,
-          audioEncoder: Audio.AndroidAudioEncoder.AAC,
-          sampleRate: 44100,
-          numberOfChannels: 2,
-          bitRate: 128000,
-        },
-        ios: {
-          extension: '.m4a', // iOS limitation - cannot record as MP3 natively
-          outputFormat: Audio.IOSOutputFormat.MPEG4AAC,
-          audioQuality: Audio.IOSAudioQuality.MEDIUM,
-          sampleRate: 44100,
-          numberOfChannels: 2,
-          bitRate: 128000,
-        },
-        web: {
-          mimeType: 'audio/mpeg',
-          bitsPerSecond: 128000,
-        },
-      });
+      // Start recording with expo-audio recorder hook instance
+      await audioRecorder.record();
       t.step("recorder prepared");
-      await recording.startAsync();
 
-      recordingRef.current = recording;
       setRecordingElapsed(0);
       setIsRecordingActive(true);
       t.done("now recording");
@@ -166,34 +136,26 @@ export const useVoiceRecord = ({
   };
 
   const stopRecordingAsync = async () => {
-    if (!recordingRef.current) {
+    if (!isRecordingActive) {
       setIsRecordingActive(false);
       setRecordingElapsed(0);
       setCountdownSeconds(recordingDuration);
       return;
     }
-    const activeRecording = recordingRef.current;
-    recordingRef.current = null;
     setIsAudioRequesting(true);
     const t = track("STOP RECORDING");
 
     try {
-      await activeRecording.stopAndUnloadAsync();
+      // Stop the recorder and fetch the stored URI/duration from it
+      await audioRecorder.stop();
       t.step("recorder closed");
       await exitRecordingAudioMode();
 
-      // Try to compute duration (best‑effort)
-      let durationMs = 0;
-      try {
-        const { sound, status } = await activeRecording.createNewLoadedSoundAsync();
-        durationMs = (status as any)?.durationMillis ?? 0;
-        await sound.unloadAsync();
-      } catch (soundErr) {
-        logSafeWarn("Failed to compute recording duration", soundErr);
-      }
+      const uri = audioRecorder.uri ?? "";
+      // expo-audio records the duration in seconds on the recorder object
+      const durationMs = Math.round((audioRecorder.currentTime ?? 0) * 1000);
       t.step("length measured");
 
-      const uri = activeRecording.getURI() ?? "";
       const now = new Date();
       const formattedDate = formatDateTime(now);
       const timestampISO = now.toISOString();
@@ -201,12 +163,12 @@ export const useVoiceRecord = ({
         defaultFiles.length + bundles.length + notes.length + 241
       ).toString();
 
-      // Build a unique .mp3 filename for verify()
+      // Build a unique .mp3 filename
       const uniqueName = buildUniqueMp3Name(now);
 
       const newRecordingItem: FileItem = {
         id: now.getTime(),
-        name: uniqueName,            // e.g., voice_2025-11-12_18-55-03_ab12.mp3
+        name: uniqueName,            // e.g., voice_2026-10-23_12-00-00_ab12.mp3
         date: formattedDate,
         type: "Audio",               // show as Audio in your UI / filters
         typeColor: "red",
@@ -283,15 +245,15 @@ export const useVoiceRecord = ({
         clearInterval(recordingTimerRef.current);
         recordingTimerRef.current = null;
       }
-      if (recordingRef.current) {
+      if (audioRecorder.isRecording) {
         try {
-          recordingRef.current.stopAndUnloadAsync();
+          audioRecorder.stop();
         } catch (err) {
           logSafeWarn("Failed to cleanup recording on unmount", err);
         }
       }
     };
-  }, []);
+  }, [audioRecorder]);
 
   return {
     handleMicrophonePress,

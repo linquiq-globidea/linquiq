@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { FontAwesomeIcon } from "./AppIcon";
 import { faXmark, faCopy, faPen } from "@fortawesome/free-solid-svg-icons";
-import { Audio, AVPlaybackStatus } from "expo-av";
+import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useVideoPlayer, VideoView } from "expo-video";
 import {
   getDisplayFileNameForUi,
@@ -103,6 +103,82 @@ function InlineVideo({
       allowsPictureInPicture
       contentFit="contain"
     />
+  );
+}
+
+// Isolated audio component to safely hook into expo-audio player state
+function InlineAudioPlayer({ uri }: { uri: string }) {
+  const player = useAudioPlayer(uri);
+  const status = useAudioPlayerStatus(player);
+  const isDraggingRef = useRef(false);
+  const [sliderVal, setSliderVal] = useState(0);
+
+  // Sync slider with player position unless user is actively dragging
+  useEffect(() => {
+    if (!isDraggingRef.current && status.currentTime !== undefined) {
+      setSliderVal(status.currentTime * 1000);
+    }
+  }, [status.currentTime]);
+
+  const durationMs = (status.duration ?? 0) * 1000;
+
+  const togglePlayPause = () => {
+    if (status.playing) {
+      player.pause();
+    } else {
+      if (status.didJustFinish) {
+        player.seekTo(0);
+      }
+      player.play();
+    }
+  };
+
+  const handleSliderSlidingComplete = (valMs: number) => {
+    isDraggingRef.current = false;
+    player.seekTo(valMs / 1000);
+  };
+
+  const formatDuration = (ms: number) => {
+    if (!ms || ms <= 0) return "0:00";
+    const totalSeconds = Math.round(ms / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+  };
+
+  return (
+    <View style={styles.audioBlock}>
+      <TouchableOpacity
+        onPress={togglePlayPause}
+        style={styles.audioButton}
+        accessibilityRole="button"
+        accessibilityLabel={status.playing ? "Pause audio" : "Play audio"}
+      >
+        <Text style={styles.audioButtonText}>
+          {status.playing ? "Pause" : "Play"}
+        </Text>
+      </TouchableOpacity>
+
+      {durationMs > 0 && (
+        <Slider
+          style={styles.audioSlider}
+          minimumValue={0}
+          maximumValue={durationMs}
+          value={sliderVal}
+          minimumTrackTintColor="#D7827E"
+          maximumTrackTintColor="#666666"
+          thumbTintColor="#D7827E"
+          onValueChange={(val) => {
+            isDraggingRef.current = true;
+            setSliderVal(val);
+          }}
+          onSlidingComplete={handleSliderSlidingComplete}
+        />
+      )}
+      <Text style={styles.audioTime}>
+        {formatDuration(sliderVal)} / {formatDuration(durationMs)}
+      </Text>
+    </View>
   );
 }
 
@@ -287,150 +363,6 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
     nameLower,
   ]);
 
-  // ---- Audio (expo-av) ----
-  // Use the same audio implementation as BundleModal to respect device sound settings
-  const [audioSound, setAudioSound] = useState<Audio.Sound | null>(null);
-  const [isAudioPlaying, setIsAudioPlaying] = useState(false);
-  const [isAudioLoading, setIsAudioLoading] = useState(false);
-  const [audioProgressMs, setAudioProgressMs] = useState(0);
-  const [audioTotalMs, setAudioTotalMs] = useState(0);
-  const isDraggingRef = useRef(false);
-  
-  // Cleanup audio when modal closes or file changes
-  useEffect(() => {
-    return () => {
-      if (audioSound) {
-        audioSound.unloadAsync().catch(() => undefined);
-        setAudioSound(null);
-      }
-    };
-  }, [audioSound]);
-
-  // Reset audio when file changes (important for newly uploaded files)
-  // Reset when file ID or URL changes to ensure we're playing the correct file
-  useEffect(() => {
-    if (audioSound) {
-      audioSound.unloadAsync().catch(() => undefined);
-      setAudioSound(null);
-      setIsAudioPlaying(false);
-      setAudioProgressMs(0);
-      setAudioTotalMs(0);
-    }
-  }, [selectedFile?.id, displayMediaUri]); // Reset when file ID or resolved media URI changes
-
-  useEffect(() => {
-    if (!isVisible || !isAudioPreview) {
-      if (audioSound) {
-        audioSound.pauseAsync().catch(() => undefined);
-        setIsAudioPlaying(false);
-      }
-    }
-  }, [isVisible, isAudioPreview, audioSound]);
-
-  const handleAudioToggle = async () => {
-    if (!displayMediaUri || isAudioLoading) return;
-
-    try {
-      setIsAudioLoading(true);
-
-      if (!audioSound) {
-        // Create new audio sound
-        const { sound, status } = await Audio.Sound.createAsync({
-          uri: displayMediaUri,
-        });
-        if (status.isLoaded) {
-          setAudioTotalMs(status.durationMillis ?? 0);
-          setAudioProgressMs(status.positionMillis ?? 0);
-        }
-
-        sound.setOnPlaybackStatusUpdate((status: AVPlaybackStatus) => {
-          if (!status.isLoaded) return;
-
-          // Only update progress if user is not dragging the slider
-          if (!isDraggingRef.current && "positionMillis" in status) {
-            setAudioProgressMs(status.positionMillis ?? 0);
-          }
-
-          if (
-            "durationMillis" in status &&
-            typeof status.durationMillis === "number"
-          ) {
-            setAudioTotalMs(status.durationMillis ?? 0);
-          }
-
-          if ("isPlaying" in status) {
-            setIsAudioPlaying(status.isPlaying ?? false);
-          }
-
-          if ((status as any).didJustFinish) {
-            setIsAudioPlaying(false);
-            sound.setPositionAsync(0).catch(() => undefined);
-            setAudioProgressMs(0);
-          }
-        });
-
-        setAudioSound(sound);
-        await sound.playAsync();
-        setIsAudioPlaying(true);
-      } else {
-        // Toggle existing audio sound
-        const status = await audioSound.getStatusAsync();
-        if (status.isLoaded && status.isPlaying) {
-          await audioSound.pauseAsync();
-          setIsAudioPlaying(false);
-        } else {
-          // If at the end, restart from beginning
-          if (
-            status.isLoaded &&
-            status.durationMillis &&
-            status.positionMillis
-          ) {
-            const isAtEnd =
-              Math.abs(status.durationMillis - status.positionMillis) < 100;
-            if (isAtEnd) {
-              await audioSound.setPositionAsync(0);
-              setAudioProgressMs(0);
-            }
-          }
-          await audioSound.playAsync();
-          setIsAudioPlaying(true);
-        }
-      }
-    } catch (err) {
-      logSafeError("Failed to toggle audio playback", err);
-      Alert.alert("Error", "Failed to play this audio file.");
-    } finally {
-      setIsAudioLoading(false);
-    }
-  };
-
-  const handleSliderValueChange = (_valueMs: number) => {
-    setAudioProgressMs(_valueMs);
-  };
-
-  const handleSliderSlidingStart = () => {
-    isDraggingRef.current = true;
-  };
-
-  const handleSliderSlidingComplete = async (valueMs: number) => {
-    isDraggingRef.current = false;
-    if (!audioSound) return;
-    try {
-      await audioSound.setPositionAsync(valueMs);
-      setAudioProgressMs(valueMs);
-    } catch (err) {
-      logSafeError("Failed to seek audio", err);
-    }
-  };
-
-  const formatDuration = (durationMs?: number) => {
-    if (!durationMs || durationMs <= 0) return "0:00";
-    const totalSeconds = Math.round(durationMs / 1000);
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-  };
-
   // --- PDF WebView config (simple & robust) ---
   const [pdfError, setPdfError] = useState<string | null>(null);
   /** Android: presigned https for WebView; `null` = still resolving (local file:// only). */
@@ -606,8 +538,6 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
     isImagePreview,
     isPdfPreview
   );
-
-  const headerActionIconColor = "#F9FAFB";
 
   // Nested View overlay can unmount when closed. Standalone Modal must stay
   // mounted with visible={false} so iOS hit-testing is not left offset.
@@ -930,39 +860,8 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
                 </View>
               )}
 
-              {isAudioPreview && (
-                <View style={styles.audioBlock}>
-                  <TouchableOpacity
-                    onPress={handleAudioToggle}
-                    disabled={isAudioLoading}
-                    style={styles.audioButton}
-                    accessibilityRole="button"
-                    accessibilityLabel={isAudioPlaying ? "Pause audio" : "Play audio"}
-                  >
-                    <Text style={styles.audioButtonText}>
-                      {isAudioPlaying ? "Pause" : "Play"}
-                    </Text>
-                  </TouchableOpacity>
-
-                  {audioTotalMs > 0 && (
-                    <Slider
-                      style={styles.audioSlider}
-                      minimumValue={0}
-                      maximumValue={audioTotalMs > 0 ? audioTotalMs : 1}
-                      value={isDraggingRef.current ? undefined : audioProgressMs}
-                      minimumTrackTintColor="#D7827E"
-                      maximumTrackTintColor="#666666"
-                      thumbTintColor="#D7827E"
-                      onValueChange={handleSliderValueChange}
-                      onSlidingStart={handleSliderSlidingStart}
-                      onSlidingComplete={handleSliderSlidingComplete}
-                      disabled={isAudioLoading}
-                    />
-                  )}
-                  <Text style={styles.audioTime}>
-                    {formatDuration(audioProgressMs)} / {formatDuration(audioTotalMs)}
-                  </Text>
-                </View>
+              {isAudioPreview && displayMediaUri && (
+                <InlineAudioPlayer uri={displayMediaUri} />
               )}
 
               {displayMediaUri &&

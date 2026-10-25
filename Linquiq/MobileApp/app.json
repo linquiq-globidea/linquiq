@@ -7,12 +7,6 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.q2l.linquiq",
@@ -27,7 +21,6 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.CAMERA",
@@ -40,6 +33,14 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      [ 
+        "expo-splash-screen", 
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
+        }
+      ],
       [
         "expo-camera",
         {
@@ -51,7 +52,11 @@
       "expo-secure-store",
       "expo-audio",
       "expo-video",
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-asset",
+      "expo-status-bar",
+      "expo-web-browser",
+      "expo-splash-screen"
     ],
     "extra": {
       "eas": {
