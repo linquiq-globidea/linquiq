@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Slider from "@react-native-community/slider";
-
+import { getTranscriptionForFile } from "../db/transcriptionRepo";
 import {
   View,
   Text,
@@ -103,6 +103,41 @@ function InlineVideo({
       allowsPictureInPicture
       contentFit="contain"
     />
+  );
+}
+function AudioTranscript({ fileId }: { fileId: string }) {
+  const [transcript, setTranscript] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadTranscript = async () => {
+      try {
+        const result = await getTranscriptionForFile(fileId);
+        if (active) setTranscript(result?.text ?? null);
+      } catch (error) {
+        logSafeError("Failed to load transcription", error);
+      }
+    };
+
+    void loadTranscript();
+
+    return () => {
+      active = false;
+    };
+  }, [fileId]);
+
+  if (!transcript) return null;
+
+  return (
+    <View className="bg-gray-600 rounded-lg p-3 mt-3">
+      <Text className="text-white font-bold mb-2">
+        Transcription
+      </Text>
+      <Text className="text-white" selectable>
+        {transcript}
+      </Text>
+    </View>
   );
 }
 
@@ -861,8 +896,11 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
               )}
 
               {isAudioPreview && displayMediaUri && (
-                <InlineAudioPlayer uri={displayMediaUri} />
-              )}
+  <>
+    <InlineAudioPlayer uri={displayMediaUri} />
+    <AudioTranscript fileId={String(selectedFile?.id ?? "")} />
+  </>
+)}
 
               {displayMediaUri &&
                 !isImagePreview &&

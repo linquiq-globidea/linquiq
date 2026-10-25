@@ -80,7 +80,13 @@ export async function saveLocal(opts: SaveLocalOpts): Promise<SaveLocalResult> {
       fromUri = await stripImageLocation(sourceUri, ext);
     }
     const destPath = `${OFFLINE_DIR}${localId}${ext}`;
-    await FileSystem.copyAsync({ from: fromUri, to: destPath });
+
+const sourceInfo = await FileSystem.getInfoAsync(fromUri);
+console.log("[Whisper] Source URI:", fromUri);
+console.log("[Whisper] Source exists:", sourceInfo.exists);
+console.log("[Whisper] Destination URI:", destPath);
+
+await FileSystem.copyAsync({ from: fromUri, to: destPath });
     localUri = destPath;
 
     if (String(type).toLowerCase() === 'image') {

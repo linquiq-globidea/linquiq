@@ -42,7 +42,7 @@ function shortId(len = 4) {
   return Math.random().toString(16).slice(2, 2 + len);
 }
 
-/** Builds a unique, human-friendly .mp3 filename */
+/** Builds a unique, human-friendly .m4a filename */
 function buildUniqueMp3Name(now = new Date()) {
   const yyyy = now.getFullYear();
   const mm = String(now.getMonth() + 1).padStart(2, "0");
@@ -51,7 +51,7 @@ function buildUniqueMp3Name(now = new Date()) {
   const mi = String(now.getMinutes()).padStart(2, "0");
   const ss = String(now.getSeconds()).padStart(2, "0");
   const sid = shortId();
-  return `voice_${yyyy}-${mm}-${dd}_${hh}-${mi}-${ss}_${sid}.mp3`;
+  return `voice_${yyyy}-${mm}-${dd}_${hh}-${mi}-${ss}_${sid}.m4a`;
 }
 
 export const useVoiceRecord = ({
@@ -115,10 +115,13 @@ export const useVoiceRecord = ({
       t.step("microphone allowed");
 
       await enterRecordingAudioMode();
-      t.step("audio session ready");
+t.step("audio session ready");
 
-      // Start recording with expo-audio recorder hook instance
-      await audioRecorder.record();
+// Prepare the recorder before starting
+await audioRecorder.prepareToRecordAsync();
+t.step("recorder prepared");
+
+await audioRecorder.record();
       t.step("recorder prepared");
 
       setRecordingElapsed(0);
@@ -152,6 +155,7 @@ export const useVoiceRecord = ({
       await exitRecordingAudioMode();
 
       const uri = audioRecorder.uri ?? "";
+      console.log("[Whisper] Actual recording URI:", uri);
       // expo-audio records the duration in seconds on the recorder object
       const durationMs = Math.round((audioRecorder.currentTime ?? 0) * 1000);
       t.step("length measured");
@@ -163,12 +167,12 @@ export const useVoiceRecord = ({
         defaultFiles.length + bundles.length + notes.length + 241
       ).toString();
 
-      // Build a unique .mp3 filename
+      // Build a unique .m4a filename
       const uniqueName = buildUniqueMp3Name(now);
 
       const newRecordingItem: FileItem = {
         id: now.getTime(),
-        name: uniqueName,            // e.g., voice_2026-10-23_12-00-00_ab12.mp3
+        name: uniqueName, // e.g., voice_2026-10-23_12-00-00_ab12.m4a
         date: formattedDate,
         type: "Audio",               // show as Audio in your UI / filters
         typeColor: "red",
