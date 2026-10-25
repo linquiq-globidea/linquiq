@@ -22,6 +22,7 @@ function mimeFromFileName(fileName: string): string {
     webm: 'video/webm',
     ogg: 'audio/ogg',
     mp3: 'audio/mpeg',
+    m4a: 'audio/mp4',
     wav: 'audio/wav',
     pdf: 'application/pdf',
     doc: 'application/msword',

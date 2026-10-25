@@ -7,6 +7,7 @@
  */
 
 import { uploadFile, uploadNoteText } from '../api/upload';
+import { transcribeAudio } from '../api/transcribe';
 import { logPerf } from '../utils/perfLog';
 import { devLog, errorMessage } from '../utils/safeLog';
 import { DEFAULT_LINQ_NAME, truncateNameForLog } from '../utils/helpers';
@@ -16,6 +17,7 @@ import {
   getPendingJobs,
   removeJob,
   incrementRetry,
+  enqueue,
   type OutboxPayload,
 } from '../db/outbox';
 import type { OutboxRow } from '../db/schema';
@@ -28,9 +30,10 @@ const MAX_RETRIES = 5;
 function sortOutboxJobs(jobs: OutboxRow[]): OutboxRow[] {
   const opRank = (op: string) => {
     if (op === 'upload_file' || op === 'upload_blob') return 0;
-    if (op === 'delete') return 1;
-    if (op === 'create_bundle') return 2;
-    if (op === 'add_to_bundle' || op === 'remove_from_bundle' || op === 'rename_bundle' || op === 'rename_file') return 3;
+    if (op === 'transcribe_audio') return 1;
+    if (op === 'delete') return 2;
+    if (op === 'create_bundle') return 3;
+    if (op === 'add_to_bundle' || op === 'remove_from_bundle' || op === 'rename_bundle' || op === 'rename_file') return 4;
     return 9;
   };
   return [...jobs].sort((a, b) => {
@@ -59,7 +62,9 @@ export async function drainOutbox(): Promise<void> {
   const drainStarted = Date.now();
   try {
     const jobs = sortOutboxJobs(await getPendingJobs());
-    for (const job of jobs) {
+
+for (let i = 0; i < jobs.length; i++) {
+  const job = jobs[i];
       // Parse payload first — needed to exempt create_bundle from the retry cap.
       let payload: OutboxPayload;
       try {
@@ -75,6 +80,7 @@ export async function drainOutbox(): Promise<void> {
       if (
         job.retries >= MAX_RETRIES &&
         payload.op !== 'create_bundle' &&
+        payload.op !== 'transcribe_audio' &&
         payload.op !== 'add_to_bundle' &&
         payload.op !== 'remove_from_bundle' &&
         payload.op !== 'rename_bundle' &&
@@ -111,6 +117,17 @@ export async function drainOutbox(): Promise<void> {
       try {
         await processJob(payload);
         await removeJob(job.id);
+        if (payload.op === 'upload_file') {
+  const pending = await getPendingJobs();
+  const knownIds = new Set(jobs.map((j) => j.id));
+
+  for (const newJob of sortOutboxJobs(pending)) {
+    if (!knownIds.has(newJob.id)) {
+      jobs.push(newJob);
+      knownIds.add(newJob.id);
+    }
+  }
+}
         if (__DEV__) {
           logPerf('outbox', `${payload.op} ok · ${jobLabel}`, jobStarted);
         }
@@ -158,9 +175,26 @@ async function processJob(payload: OutboxPayload): Promise<void> {
       if (serverFileId && serverFileId !== localId) {
         await migrateListThumbCache(localId, serverFileId).catch(() => undefined);
       }
+        // Queue Whisper only for voice recordings.
+if (
+  serverFileId &&
+  /^voice_.*\.m4a$/i.test(name)
+) {
+  await enqueue({
+    op: 'transcribe_audio',
+    serverFileId,
+  });
+}
       break;
     }
+    case 'transcribe_audio': {
+  const { serverFileId } = payload;
 
+  // Sends the audio to Whisper and saves the transcript in SQLite.
+  await transcribeAudio(serverFileId);
+
+  break;
+}
     case 'upload_blob': {
       const { localId, content, name } = payload;
       // String PUT — do not use Blob or FileSystem.uploadAsync on Expo Go.

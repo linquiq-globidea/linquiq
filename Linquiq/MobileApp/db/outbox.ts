@@ -16,6 +16,7 @@ export type OutboxOp = 'upload_file' | 'upload_blob' | 'delete' | 'create_bundle
 export type OutboxPayload =
   | { op: 'upload_file'; localId: string; fileUri: string; name: string }
   | { op: 'upload_blob'; localId: string; content: string; name: string }
+  | { op: 'transcribe_audio'; serverFileId: string }
   | { op: 'delete'; serverId: string }
   | { op: 'create_bundle'; localBundleId: string; childLocalIds: string[] }
   | { op: 'add_to_bundle'; bundleId: string; childLocalIds: string[] }

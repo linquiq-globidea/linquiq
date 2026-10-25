@@ -1,3 +1,4 @@
+
 export const MAX_UPLOAD_COUNT = 10;
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 /** Max chars kept from text files for search extracts. */
@@ -20,7 +21,7 @@ export function sanitizeDisplayName(
 
 /** ASCII filename for Content-Disposition (no CR/LF/quotes). */
 export function safeContentDispositionFilename(name: string): string {
-  const cleaned = sanitizeDisplayName(name).replace(/[/\\]/g, "-");
+  const cleaned = sanitizeDisplayName(name).replace(/[\/\\]/g, "-");
   const ascii = cleaned.replace(/[^\w.\- ]+/g, "_").trim() || "download";
   return ascii.slice(0, MAX_DISPLAY_NAME);
 }
@@ -35,6 +36,7 @@ export const ALLOWED_EXTENSIONS = new Set([
   "webm",
   "ogg",
   "mp3",
+  "m4a",
   "wav",
   "pdf",
   "doc",
@@ -58,6 +60,7 @@ export const EXTENSION_TO_MIME: Record<string, string> = {
   webm: "video/webm",
   ogg: "audio/ogg",
   mp3: "audio/mpeg",
+  m4a: "audio/mp4",
   wav: "audio/wav",
   pdf: "application/pdf",
   doc: "application/msword",
@@ -81,6 +84,7 @@ const EXTENSION_MIME_ALIASES: Record<string, string[]> = {
   webm: ["video/webm"],
   ogg: ["audio/ogg", "video/ogg", "application/ogg"],
   mp3: ["audio/mpeg", "audio/mp3"],
+  m4a: ["audio/mp4", "audio/x-m4a", "audio/m4a"],
   wav: ["audio/wav", "audio/x-wav", "audio/wave"],
   pdf: ["application/pdf"],
   doc: ["application/msword"],
@@ -114,7 +118,7 @@ export function isValidUploadCount(count: unknown): count is number {
 
 /** Extension from a basename (no path). Empty if none. */
 export function getFileExtension(fileName: string): string {
-  const base = fileName.split(/[/\\]/).pop() ?? fileName;
+  const base = fileName.split(/[\/\\]/).pop() ?? fileName;
   const dot = base.lastIndexOf(".");
   if (dot <= 0 || dot === base.length - 1) return "";
   return base.slice(dot + 1).toLowerCase();
