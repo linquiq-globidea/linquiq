@@ -10,10 +10,6 @@ import {
   type UploadFileMeta,
 } from "@/lib/server/uploadValidation";
 
-/**
- * Issue bounded S3 PUT URLs.
- * Clients must POST file metadata so Content-Type and Content-Length are signed.
- */
 export async function POST(request: NextRequest) {
   const userId = await getAuthedUserId(request);
 

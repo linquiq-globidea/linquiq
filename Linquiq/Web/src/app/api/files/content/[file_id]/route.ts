@@ -13,10 +13,7 @@ import {
 import { readFile, stat } from "fs/promises";
 import path from "path";
 
-/**
- * Authenticated same-origin content stream.
- * Used for private PDF preview so the browser never sends S3 URLs to Google.
- */
+
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ file_id: string }> }
@@ -36,7 +33,7 @@ export async function GET(
   const fallbackMime = mimeForFileName(fileData.name) || "application/octet-stream";
   const isDev = process.env.NODE_ENV === "development";
 
-  // --- LOCAL DEVELOPMENT BYPASS ---
+  // LOCAL DEVELOPMENT BYPASS 
   if (isDev) {
     try {
       const filePath = path.join(process.cwd(), "public", "uploads", fileData.file_id);
@@ -67,7 +64,7 @@ export async function GET(
     }
   }
 
-  // --- PRODUCTION AWS S3 LOGIC ---
+  // PRODUCTION AWS S3 LOGIC 
   try {
     const objectKey = `${userId}/${fileData.file_id}`;
     const head = await s3Client.send(

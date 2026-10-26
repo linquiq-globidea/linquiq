@@ -98,7 +98,7 @@ export async function DELETE(request : NextRequest, {params} : {params : Promise
 
     await deleteFile(file_id);
 
-    // Delete the file from our bucket if it has a file_id
+    // Delete the file from bucket if it has a file_id
     if (file_bucket_id) {
         const isDev = process.env.NODE_ENV === "development";
         
