@@ -1896,36 +1896,115 @@ const filteredFiles = useMemo(() => {
         if (!uri) throw new Error("No audio file URI from recorder.");
 
         const fileName = recordingItem.name;
-        const localId = newLocalFileId();
+        const audioLocalId = newLocalFileId();
+
+        const isWav = fileName.toLowerCase().endsWith(".wav");
+        const ext = isWav ? ".wav" : ".m4a"; 
+        const contentType = isWav ? "wav" : "m4a";
 
         // Save locally first (copies to persistent storage + enqueues upload)
-        const { localUri } = await saveLocal({
-          localId,
+        const { localUri: audioLocalUri } = await saveLocal({
+          localId: audioLocalId,
           name: fileName,
           type: "Audio",
-          contentType: "m4a",
+          contentType: contentType,
           sourceUri: uri,
-          destExt: ".m4a",
+          destExt: ext,
           creator: email,
         });
 
-        // Show in list immediately (works offline)
-        setUserFiles((prev) => [
-          optimisticRow({
-            localId,
-            name: fileName,
-            type: "Audio",
-            contentType: "m4a",
-            localUri,
-            creator: email,
-          }) as any,
-          ...prev,
-        ]);
-        bumpFileListScrollTop();
+        const audioRow = optimisticRow({ 
+          localId: audioLocalId, 
+          name: fileName, 
+          type: "Audio", 
+          contentType: contentType, 
+          localUri: audioLocalUri, 
+          creator: email,
+        }) as any;
 
-markLocalChangePending();
-console.log("[Whisper] About to trigger sync");
-void triggerSync();
+        // check for transcription from Whisper
+        if (recordingItem.content && recordingItem.content.trim()) { 
+          const noteLocalId = newLocalFileId(); 
+          const noteName = fileName.replace(ext, ".txt"); 
+
+          // Save the Note file locally 
+          await saveLocal({ 
+            localId: noteLocalId, 
+            name: noteName,
+            type: "Note", 
+            contentType: "txt",
+            content: recordingItem.content, 
+            creator: email,
+          }); 
+
+          const noteRow = optimisticRow({
+            localId: noteLocalId,
+            name: noteName, 
+            type: "Note", 
+            contentType: "txt",
+            content: recordingItem.content, 
+            creator: email,
+          }) as any; 
+
+          // Bundle together into Linq 
+          const bundleLocalId = newLocalFileId(); 
+          const bundleName = "Voice Memo";
+
+          await upsertBundle({ 
+            id: bundleLocalId, 
+            name: bundleName, 
+            type: "Link", 
+            created_at: new Date().toISOString(), 
+            creator: email ?? null, 
+            child_ids: JSON.stringify([audioLocalId, noteLocalId]), 
+            dirty: 1, 
+            deleted: 0
+          }); 
+
+          await enqueue({ 
+            op: "create_bundle", 
+            localBundleId: bundleLocalId, 
+            childLocalIds: [audioLocalId, noteLocalId], 
+          }); 
+
+          const syntheticBundle = { 
+            id: bundleLocalId, 
+            name: bundleName, 
+            type: "Link", 
+            typeCOlor: colorFromCategory("Link"),
+            bundledFileIds: [audioLocalId, noteLocalId], 
+            files: [audioRow, noteRow], 
+            content: `linq containing 2 file(s)`,
+            createdAt: new Date().toISOString(), 
+            creator: email ?? "", 
+            dirty: 1,
+          }; 
+
+          // Show in list immediately
+          setUserFiles((prev) => [audioRow, noteRow, ...prev]);
+          setBundles((prev) => [syntheticBundle, ...prev]); 
+
+        } else { 
+          // No transcription occurred
+          setUserFiles((prev) => [audioRow, ...prev]);
+        }
+
+        // Show in list immediately (works offline)
+        // setUserFiles((prev) => [
+        //   optimisticRow({
+        //     localId: audioLocalId,
+        //     name: fileName,
+        //     type: "Audio",
+        //     contentType: contentType,
+        //     localUri,
+        //     creator: email,
+        //   }) as any,
+        //   ...prev,
+        // ]);
+        bumpFileListScrollTop();
+        markLocalChangePending();
+        console.log("[Whisper] About to trigger sync");
+        void triggerSync();
       } catch (e: any) {
         logSafeError("Audio save error", e);
         Alert.alert("Error", e?.message ?? "Could not save audio.");
