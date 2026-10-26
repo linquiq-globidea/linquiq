@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Alert } from "react-native";
 import { useAudioRecorder, AudioModule, RecordingPresets } from "expo-audio";
+import { initWhisper } from 'whisper.rn';
 import { formatDateTime } from "../utils/helpers";
 import {
   ensureMicrophonePermission,
@@ -9,6 +10,7 @@ import {
 } from "../utils/permissions";
 import { track } from "../utils/perfLog";
 import { logSafeError, logSafeWarn } from "../utils/safeLog";
+const whisperModel = require("../assets/models/ggml-tiny.en-q5_1.bin");
 
 export type FileItem = {
   id: number;
@@ -160,6 +162,23 @@ await audioRecorder.record();
       const durationMs = Math.round((audioRecorder.currentTime ?? 0) * 1000);
       t.step("length measured");
 
+      // run whisper locally 
+      t.step("running local transcription"); 
+      const whisperContext = await initWhisper({ 
+        filePath: whisperModel,
+      }); 
+
+      // transcribe local file instantly 
+      const { result: transcribedText } = await whisperContext.transcribe(uri, { 
+        language: 'en', 
+        maxLen: 1, 
+        tokenTimestamps: false,
+      });
+
+      // release model 
+      await whisperContext.release();
+      t.step("transcription complete");
+
       const now = new Date();
       const formattedDate = formatDateTime(now);
       const timestampISO = now.toISOString();
@@ -181,7 +200,7 @@ await audioRecorder.record();
         creator: currentUserEmail ?? "me",
         url: uri,                    // local file:// URI (used by upload step in App.tsx)
         uri,                         // added for compatibility with App.tsx (recordingItem?.uri)
-        content: "",
+        content: transcribedText,
         durationMs,
         mediaType: "audio",
       };
