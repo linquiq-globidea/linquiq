@@ -196,10 +196,13 @@ await audioRecorder.record();
       }); 
 
       // transcribe local file instantly 
-      const { result: transcribedText } = await whisperContext.transcribe(uri, { 
+
+      const { promise } = whisperContext.transcribe(uri, { 
         language: 'en', 
         tokenTimestamps: false,
       });
+
+      const { result: transcribedText } = await promise;
 
       console.log("[Whisper] Raw Output:", `"${transcribedText}"`);
 
