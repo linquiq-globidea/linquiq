@@ -1989,18 +1989,6 @@ const filteredFiles = useMemo(() => {
           setUserFiles((prev) => [audioRow, ...prev]);
         }
 
-        // Show in list immediately (works offline)
-        // setUserFiles((prev) => [
-        //   optimisticRow({
-        //     localId: audioLocalId,
-        //     name: fileName,
-        //     type: "Audio",
-        //     contentType: contentType,
-        //     localUri,
-        //     creator: email,
-        //   }) as any,
-        //   ...prev,
-        // ]);
         bumpFileListScrollTop();
         markLocalChangePending();
         console.log("[Whisper] About to trigger sync");

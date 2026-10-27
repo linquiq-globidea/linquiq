@@ -18,7 +18,7 @@ defaults:
 
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    runs-on: arc-runner-cse120
     steps:
       - uses: actions/checkout@v4
 
