@@ -124,7 +124,7 @@ const headObjectMeta = async (profileId: string, key: string, fileName: string):
       
       // Pass the check instantly
       return { ok: true, contentLength: fileStats.size, contentType: "text/plain" };
-    } catch (err) {
+    } catch {
       return { ok: false, reason: "missing" };
     }
   }

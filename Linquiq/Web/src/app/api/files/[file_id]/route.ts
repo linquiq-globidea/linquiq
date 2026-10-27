@@ -9,8 +9,6 @@ import { DeleteObjectsCommand } from "@aws-sdk/client-s3";
 import { deleteFile } from "@/lib/server/deleteFile";
 import { getFileUrl } from "@/lib/server/getFileUrl";
 import { sanitizeDisplayName } from "@/lib/server/uploadValidation";
-import { readFile } from "fs/promises";
-import path from "path";
 
 export async function GET(
     request: NextRequest, 
@@ -108,7 +106,7 @@ export async function DELETE(request : NextRequest, {params} : {params : Promise
                 const path = await import("path");
                 const filePath = path.join(process.cwd(), "public", "uploads", file_bucket_id);
                 await fs.unlink(filePath);
-            } catch (err) {
+            } catch {
                 console.log("Local file missing or already deleted");
             }
         } else {
