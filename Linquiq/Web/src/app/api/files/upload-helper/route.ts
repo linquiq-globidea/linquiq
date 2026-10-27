@@ -1,5 +1,4 @@
 import crypto from "crypto";
-import { genPresignedUrl } from "@/lib/server/s3/module.genPresignedUrl";
 import { getAuthedUserId } from "@/lib/server/getAuthedUserId";
 import { logSafeError } from "@/lib/safeLog";
 import { NextRequest, NextResponse } from "next/server";

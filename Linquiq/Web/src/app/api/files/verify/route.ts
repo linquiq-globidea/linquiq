@@ -9,7 +9,6 @@ import {
   S3ServiceException,
 } from "@aws-sdk/client-s3";
 import { getAuthedUserId } from "@/lib/server/getAuthedUserId";
-import { db } from "@/db";
 import { createFile } from "@/lib/server/createFile";
 import type { FileData } from "@/lib/Types/Types";
 import type { EntryRow } from "@/db/schema";

@@ -2,7 +2,7 @@ import { auth } from "@clerk/nextjs/server"
 import { NextRequest, NextResponse } from "next/server"
 import { aql } from "arangojs"
 import { db } from "@/db"
-import { COLLECTIONS, type EntryRow, type LinkRow } from "@/db/schema"
+import { COLLECTIONS, type EntryRow} from "@/db/schema"
 import { s3Client, bucketName } from "@/lib/server/s3/module.s3client"
 import { GetObjectCommand } from "@aws-sdk/client-s3"
 import {
