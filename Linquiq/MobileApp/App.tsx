@@ -1971,7 +1971,7 @@ const filteredFiles = useMemo(() => {
             id: bundleLocalId, 
             name: bundleName, 
             type: "Link", 
-            typeCOlor: colorFromCategory("Link"),
+            typeColor: colorFromCategory("Link"),
             bundledFileIds: [audioLocalId, noteLocalId], 
             files: [audioRow, noteRow], 
             content: `linq containing 2 file(s)`,

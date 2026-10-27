@@ -19,7 +19,8 @@ import {
   Modal,
   TextInput,
 } from "react-native";
-import { Swipeable } from "react-native-gesture-handler";
+// @ts-ignore
+// import { Swipeable } from "react-native-gesture-handler/Swipeable";
 // @ts-ignore - Slider component from @react-native-community/slider
 import Slider from "@react-native-community/slider";
 import { FontAwesomeIcon } from "./AppIcon";
@@ -223,7 +224,7 @@ export const BundleModal: React.FC<BundleModalProps> = ({
   const [nameDraft, setNameDraft] = useState("");
   // Per-file preview collapse. Absent/false = expanded (preview shown by default).
   const [collapsedFileIds, setCollapsedFileIds] = useState<Record<string, boolean>>({});
-  const swipeRowRefs = useRef<Record<string, Swipeable | null>>({});
+  // const swipeRowRefs = useRef<Record<string, any>>({});
   // Keep last payload so the Modal can dismiss with visible={false} even when
   // the parent clears bundleData in the same close handler.
   const retainedBundleRef = useRef(bundleData);
@@ -235,7 +236,7 @@ export const BundleModal: React.FC<BundleModalProps> = ({
       setOverlayChildFile(null);
       setIsEditingName(false);
       setCollapsedFileIds({});
-      swipeRowRefs.current = {};
+      // swipeRowRefs.current = {};
     }
   }, [isVisible]);
 
@@ -807,39 +808,35 @@ export const BundleModal: React.FC<BundleModalProps> = ({
                 });
                 void onRemoveFile(file.id);
               };
-              const renderRemoveAction = () => (
-                <TouchableOpacity
-                  onPress={removeFromLinq}
-                  style={styles.swipeRemoveAction}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove ${rowName} from linq`}
-                >
-                  <Text style={styles.swipeRemoveLabel}>Remove</Text>
-                </TouchableOpacity>
-              );
+              // const renderRemoveAction = () => (
+              //   <TouchableOpacity
+              //     onPress={removeFromLinq}
+              //     style={styles.swipeRemoveAction}
+              //     accessibilityRole="button"
+              //     accessibilityLabel={`Remove ${rowName} from linq`}
+              //   >
+              //     <Text style={styles.swipeRemoveLabel}>Remove</Text>
+              //   </TouchableOpacity>
+              // );
               return (
               <View
                 key={`file-${file.id}-${fileIndex}`}
                 className="bg-card-bg rounded-lg mb-2 overflow-hidden"
               >
-                <Swipeable
-                  ref={(ref) => {
-                    swipeRowRefs.current[String(file.id)] = ref;
-                  }}
-                  renderRightActions={onRemoveFile ? renderRemoveAction : undefined}
-                  overshootRight={false}
-                  onSwipeableWillOpen={() => {
-                    for (const [id, ref] of Object.entries(swipeRowRefs.current)) {
-                      if (id !== String(file.id) && ref) ref.close();
-                    }
-                  }}
-                  enabled={Boolean(onRemoveFile)}
-                >
                 <View className="flex-row items-center px-3 bg-card-bg" style={{ minHeight: 52 }}>
                   <TouchableOpacity
                     className="flex-1 flex-row items-center"
                     style={{ minHeight: 52 }}
                     onPress={openThisFile}
+                    onLongPress={() => { 
+                      if (onRemoveFile) {  
+                        Alert.alert("Remove File", `Remove ${rowName} from this linq?`, [ 
+                          { text: "Cancel", style: "cancel" }, 
+                          { text: "Remove", style: "destructive", onPress: removeFromLinq }
+                        ]);
+                      }
+                    }}
+                    delayLongPress={300}
                     accessibilityRole="button"
                     accessibilityLabel={`Open ${rowName}`}
                   >
@@ -894,7 +891,7 @@ export const BundleModal: React.FC<BundleModalProps> = ({
                     </TouchableOpacity>
                   ) : null}
                 </View>
-                </Swipeable>
+                
 
                 {!isNested && !isCollapsed ? (
                   <View className="px-3 pb-3">
