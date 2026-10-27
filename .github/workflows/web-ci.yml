@@ -28,7 +28,7 @@ jobs:
           cache: npm
           cache-dependency-path: Linquiq/Web/package-lock.json
 
-      - run: npm ci
+      - run: npm install
 
       - run: npm run lint
 
