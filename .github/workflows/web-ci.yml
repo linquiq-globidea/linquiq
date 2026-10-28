@@ -37,7 +37,7 @@ jobs:
       - run: npm run build
         env:
           # Build-time placeholders so Next can compile without real secrets
-          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS5jb20k
-          CLERK_SECRET_KEY: sk_test_1234567890abcdef1234567890abcdef
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS5jb20k # gitleaks:allow
+          CLERK_SECRET_KEY: sk_test_1234567890abcdef1234567890abcdef # gitleaks:allow
 
       - run: npx tsc --noEmit

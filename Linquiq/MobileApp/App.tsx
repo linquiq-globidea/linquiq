@@ -3944,7 +3944,7 @@ export default function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ClerkProvider
-          publishableKey = "pk_test_d2VhbHRoeS1jaGFtb2lzLTQyLmNsZXJrLmFjY291bnRzLmRldiQ"
+          publishableKey = {process.env.CLERK_PUBLISHABLE_KEY}
           tokenCache={tokenCache}
         >
           <WireClerkToken />
