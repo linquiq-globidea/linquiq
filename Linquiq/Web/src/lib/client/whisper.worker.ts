@@ -1,23 +1,40 @@
-import { pipeline, env } from '@xenova/transformers';
+import { pipeline, env } from '@huggingface/transformers';
 
-// skip local file checks in browser
+// Skip local file checks in browser
 env.allowLocalModels = false;
 
+if (env.backends?.onnx?.wasm) {
+  env.backends.onnx.wasm.numThreads = 1;
+}
+
 let transcriber: any = null;
+
+self.postMessage({ status: 'init' });
 
 self.addEventListener('message', async (e) => {
   const { type, audioData } = e.data;
 
   if (type === 'load') {
-    // load lightweight english-only model for in-browser WASM
-    transcriber = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny.en');
-    self.postMessage({ status: 'ready' });
+    try {
+      console.log("[Worker] Downloading Whisper model weights from Hugging Face...");
+      
+      transcriber = await pipeline('automatic-speech-recognition', 'onnx-community/whisper-tiny.en', {
+        progress_callback: (progress: any) => {
+          console.log(`[Model Download] ${progress.file}: ${Math.round(progress.progress || 0)}%`);
+        }
+      });
+
+      console.log("[Worker] Model loaded successfully!");
+      self.postMessage({ status: 'ready' });
+    } catch (err) {
+      console.error("[Worker] Failed to load model:", err);
+      self.postMessage({ status: 'error', error: String(err) });
+    }
   } 
   
   if (type === 'transcribe' && transcriber) {
     self.postMessage({ status: 'transcribing' });
     try {
-      // audioData must be 16kHz Float32Array
       const result = await transcriber(audioData);
       self.postMessage({ status: 'complete', text: result.text });
     } catch (err) {
