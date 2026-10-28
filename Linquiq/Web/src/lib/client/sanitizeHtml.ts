@@ -1,4 +1,4 @@
-import DOMPurify from "isomorphic-dompurify";
+import DOMPurify from "dompurify";
 
 /** TipTap-safe tags/attrs; strips scripts, handlers, and unsafe URLs. */
 const ALLOWED_TAGS = [
@@ -43,6 +43,11 @@ function ensureRelHook() {
 }
 
 export function sanitizeHtml(dirty: string): string {
+
+  if(typeof window === 'undefined') { 
+    return dirty;
+  }
+  
   ensureRelHook();
   return DOMPurify.sanitize(dirty, {
     ALLOWED_TAGS,
