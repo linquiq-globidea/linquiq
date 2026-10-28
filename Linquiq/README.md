@@ -68,7 +68,7 @@ Upload flow (high level):
 
 ## CI
 
-GitHub Actions workflow: `.github/workflows/ci.yml`
+GitHub Actions workflow: `.github/workflows/web-ci.yml`
 
 - Runs on pushes/PRs to `main` that change `Web/**`
 - In `Web/`: `npm ci` → `lint` → `test` → `build`

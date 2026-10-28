@@ -53,7 +53,7 @@ export const FilesList = () => {
     useEffect(()=>{
         const getFiles = async () => {
             try {
-                const response = await fetch("/api/files/");
+                const response = await fetch("/api/files");
                 
                 if (!response.ok) {
                     console.error("Server returned an error:", response.status);

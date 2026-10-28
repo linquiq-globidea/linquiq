@@ -8,6 +8,7 @@ import {
   validateUploadMeta,
   type UploadFileMeta,
 } from "@/lib/server/uploadValidation";
+import { genPresignedUrl } from "@/lib/server/s3/module.genPresignedUrl";
 
 export async function POST(request: NextRequest) {
   const userId = await getAuthedUserId(request);
@@ -62,19 +63,16 @@ export async function POST(request: NextRequest) {
     for (const meta of metas) {
       const key = crypto.randomBytes(16).toString("hex");
 
-      // TEMPORARILY force local development upload
-      urls.push(`http://localhost:3000/api/files/local-upload?key=${key}`);
-
-      // urls.push(
-      //   await genPresignedUrl({
-      //     profile_id: userId,
-      //     key,
-      //     method: "PUT",
-      //     expirationInSec: 300,
-      //     contentType: meta.contentType,
-      //     contentLength: meta.contentLength,
-      //   })
-      // );
+      urls.push(
+        await genPresignedUrl({
+          profile_id: userId,
+          key,
+          method: "PUT",
+          expirationInSec: 300,
+          contentType: meta.contentType,
+          contentLength: meta.contentLength,
+        })
+      );
       keys.push(key);
       contentTypes.push(meta.contentType);
       contentLengths.push(meta.contentLength);
