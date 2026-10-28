@@ -35,6 +35,7 @@ self.addEventListener('message', async (e) => {
   if (type === 'transcribe' && transcriber) {
     self.postMessage({ status: 'transcribing' });
     try {
+      // audioData must be 16kHz Float32Array
       const result = await transcriber(audioData);
       self.postMessage({ status: 'complete', text: result.text });
     } catch (err) {

@@ -18,20 +18,29 @@ export const TranscribeButton = ({ fileUrl, fileId }: { fileUrl: string; fileId:
             const textBlob = new Blob([text], { type: 'text/plain' });
             const fileName = `Transcript.txt`;
 
+            // Include common permutations of name/size/type to satisfy different potential validation schemas
+            const payload = {
+                name: fileName,
+                fileName: fileName,
+                type: 'text/plain',
+                contentType: 'text/plain',
+                size: textBlob.size,
+                contentLength: textBlob.size
+            };
+
             // Request secure AWS S3 upload URL
             const helperRes = await fetch('/api/files/upload-helper', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    files: [{
-                        name: fileName,
-                        contentType: 'text/plain',
-                        contentLength: textBlob.size
-                    }]
-                })
+                body: JSON.stringify({ files: [payload] })
             });
 
-            if (!helperRes.ok) throw new Error("Failed to get upload URL");
+            // Extract the exact error message from your backend if validation fails
+            if (!helperRes.ok) {
+                const errData = await helperRes.json().catch(() => ({}));
+                throw new Error(`Upload Helper Error: ${errData.message || helperRes.statusText}`);
+            }
+            
             const { urls, keys } = await helperRes.json();
 
             // Upload text blob directly to S3 bucket
@@ -49,18 +58,22 @@ export const TranscribeButton = ({ fileUrl, fileId }: { fileUrl: string; fileId:
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     keys: [keys[0]],
-                    fileNames: [fileName]
+                    fileNames: [fileName],
+                    // Link this file to the original audio document
+                    parentFileId: fileId
                 })
             });
 
-            if (verifyRes.ok) {
-                setProgress("Saved as Note!");
-            } else {
-                setProgress("Transcription complete (Failed to save to DB)");
+            if (!verifyRes.ok) {
+                const errData = await verifyRes.json().catch(() => ({}));
+                throw new Error(`Verify Error: ${errData.message || verifyRes.statusText}`);
             }
-        } catch (error) {
-            console.error("Failed to save note", error);
-            setProgress("Transcription complete (Failed to save to DB)");
+
+            setProgress("Saved as Note!");
+        } catch (error: any) {
+            console.error("Failed to save note:", error);
+            // Display the exact backend error in the UI
+            setProgress(`Failed to save to DB: ${error.message}`);
         }
     };
 
