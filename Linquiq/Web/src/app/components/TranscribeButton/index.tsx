@@ -3,7 +3,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { decodeAudioForTransformers } from "@/lib/client/decodeAudio";
 import { Button, CircularProgress, Typography, Box } from "@mui/material";
-import createLinq from "@/lib/server/linq/createLinq";
+import createLinq from "@/lib/server/Linq/createLinq";
 
 export const TranscribeButton = ({ fileUrl, fileId }: { fileUrl: string; fileId: string }) => {
     const router = useRouter();
