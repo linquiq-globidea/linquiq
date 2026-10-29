@@ -7,6 +7,3 @@ jobs:
     runs-on: arc-runner-cse120
     steps:
       - uses: googleapis/release-please-action@v4
-        with:
-          release-type: node
-          path: Linquiq/MobileApp
