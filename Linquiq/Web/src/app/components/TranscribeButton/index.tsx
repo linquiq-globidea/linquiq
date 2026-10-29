@@ -1,9 +1,12 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { decodeAudioForTransformers } from "@/lib/client/decodeAudio";
 import { Button, CircularProgress, Typography, Box } from "@mui/material";
+import createLinq from "@/lib/server/createLinq";
 
 export const TranscribeButton = ({ fileUrl, fileId }: { fileUrl: string; fileId: string }) => {
+    const router = useRouter();
     const [isTranscribing, setIsTranscribing] = useState(false);
     const [progress, setProgress] = useState<string>("Initializing worker...");
     const [transcript, setTranscript] = useState<string | null>(null);
@@ -58,9 +61,7 @@ export const TranscribeButton = ({ fileUrl, fileId }: { fileUrl: string; fileId:
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     keys: [keys[0]],
-                    fileNames: [fileName],
-                    // Link this file to the original audio document
-                    parentFileId: fileId
+                    fileNames: [fileName]
                 })
             });
 
@@ -69,7 +70,29 @@ export const TranscribeButton = ({ fileUrl, fileId }: { fileUrl: string; fileId:
                 throw new Error(`Verify Error: ${errData.message || verifyRes.statusText}`);
             }
 
-            setProgress("Saved as Note!");
+            setProgress("Grouping into a Linq...");
+
+            // Extract the new transcript's database ID
+            const verifyData = await verifyRes.json();
+            const createdFile = verifyData.files?.[0] || verifyData.data?.[0] || verifyData.data || verifyData;
+            let newTranscriptId = createdFile.id || createdFile._key || createdFile._id;
+
+            if (!newTranscriptId) {
+                throw new Error("Could not extract new file ID from verify response");
+            }
+            // Strip collection prefix if present
+            if (newTranscriptId.includes('/')) {
+                newTranscriptId = newTranscriptId.split('/').pop();
+            }
+
+            // Call Server Action to group the original audio and the transcript together
+            await createLinq([fileId, newTranscriptId], "Audio Transcription");
+
+            setProgress("Saved & Linqed!");
+            
+            // Refresh the UI to show the new Linq
+            router.refresh();
+
         } catch (error: any) {
             console.error("Failed to save note:", error);
             // Display the exact backend error in the UI
