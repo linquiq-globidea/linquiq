@@ -1,7 +1,9 @@
 name: Release Automation
 on:
   push:
-    branches: [main]
+    branches:
+      - main 
+      - feat/Web-STT-and-audio-pipeline
 jobs:
   release:
     runs-on: arc-runner-cse120
