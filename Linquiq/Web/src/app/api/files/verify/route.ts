@@ -1,6 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { stat, readFile } from "fs/promises";
-import path from "path";
 import { s3Client, bucketName } from "@/lib/server/s3/module.s3client";
 import {
   DeleteObjectCommand,
@@ -52,12 +50,9 @@ type HeadResult =
       reason: "missing" | "oversized" | "type_mismatch" | "magic_mismatch" | "error";
     };
 
-const isDev = process.env.NODE_ENV === "development";
-
 const s3Key = (profileId: string, key: string) => `${profileId}/${key}`;
 
 const deleteObjectQuietly = async (profileId: string, key: string) => {
-  if (isDev) return; // Skip AWS deletion in local dev
   try {
     await s3Client.send(
       new DeleteObjectCommand({ Bucket: bucketName, Key: s3Key(profileId, key) })
@@ -81,20 +76,6 @@ const readObjectHeaderBytes = async (profileId: string, key: string, maxBytes = 
 };
 
 const readTextExtract = async (profileId: string, key: string): Promise<string | null> => {
-  if (isDev) {
-    try {
-      const filePath = path.join(process.cwd(), "public", "uploads", key);
-      const fileBuffer = await readFile(filePath);
-      
-      // Force utf-8 conversion and safely slice the first 1000 characters
-      const text = fileBuffer.toString("utf-8");
-      return text.replace(/<[^>]*>/g, " ").slice(0, 1000);
-    } catch (err) {
-      console.error("Local text extraction failed:", err);
-      return null;
-    }
-  }
-
   try {
     const result = await s3Client.send(
       new GetObjectCommand({ Bucket: bucketName, Key: s3Key(profileId, key), Range: `bytes=0-${SEARCH_EXTRACT_MAX_CHARS - 1}` })
@@ -110,23 +91,6 @@ const readTextExtract = async (profileId: string, key: string): Promise<string |
 const headObjectMeta = async (profileId: string, key: string, fileName: string): Promise<HeadResult> => {
   if (typeof key !== "string") {
     throw new TypeError("All values within keys must be strings");
-  }
-
-  // Bypass S3 and check the local file during development!
-  if (isDev) {
-    try {
-      const filePath = path.join(process.cwd(), "public", "uploads", key);
-      const fileStats = await stat(filePath);
-      
-      if (!isAllowedFileSize(fileStats.size)) {
-        return { ok: false, reason: "oversized" };
-      }
-      
-      // Pass the check instantly
-      return { ok: true, contentLength: fileStats.size, contentType: "text/plain" };
-    } catch {
-      return { ok: false, reason: "missing" };
-    }
   }
 
   const command = new HeadObjectCommand({ Bucket: bucketName, Key: s3Key(profileId, key) });

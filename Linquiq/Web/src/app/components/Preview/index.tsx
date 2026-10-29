@@ -10,6 +10,8 @@ import LinqPreview from "./Views/Linq";
 import { sanitizeHtml } from "@/lib/client/sanitizeHtml";
 import { PrivateDocumentPreview } from "@/app/components/Preview/PrivateDocumentPreview";
 import { privateFileSrc } from "@/lib/client/privateFileSrc";
+// IMPORT YOUR NEW BUTTON COMPONENT
+import { TranscribeButton } from "@/app/components/TranscribeButton";
 
 const NoteView = ({fileUrl}: {fileUrl: string}) => {
     const [fileSrc, setFileSrc] = useState<string | undefined>(undefined)
@@ -130,14 +132,24 @@ export const Preview = () => {
                 )
             }
 
-            case "Recording" : {
+            case "Recording": {
+                // ADD THE TRANSCRIBE BUTTON TO MEDIA PREVIEWS
                 return (
-                    <video src={mediaSrc} ref={videoRef} autoPlay={true} muted={true} style={{
-                        width : "100%",
-                        borderRadius : "var(--border-rad)",
-                        objectFit : "contain",
-                        objectPosition : "center",
-                    }} controls={true}/>
+                    <div style={{
+                        width: "100%",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "1rem"
+                    }}>
+                        <video src={mediaSrc} ref={videoRef} autoPlay={true} muted={true} style={{
+                            width: "100%",
+                            borderRadius: "var(--border-rad)",
+                            objectFit: "contain",
+                            objectPosition: "center",
+                        }} controls={true} />
+                        
+                        <TranscribeButton fileId={id!} fileUrl={mediaSrc!} />
+                    </div>
                 )
             }
 

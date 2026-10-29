@@ -1,0 +1,10 @@
+{
+  "packages": {
+    "Linquiq/Web": {
+      "release-type": "node"
+    },
+    "Linquiq/MobileApp": {
+      "release-type": "node"
+    }
+  }
+}

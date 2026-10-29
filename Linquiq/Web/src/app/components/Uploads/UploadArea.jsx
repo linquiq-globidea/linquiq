@@ -2,6 +2,7 @@
 
 import { useRef, useState, useEffect } from "react"
 import { useFileStore } from "../State Manager/appManager"
+import { WebWhisperCapture } from "./WebWhisperCapture"
 
 const ListItem = ({ index, name, remove, percentage = 0 }) => {
     const [isHovered, setIsHovered] = useState(false)
@@ -327,6 +328,24 @@ const UploadArea = ({ onClose }) => {
                     Upload
                 </button>
             </div>
+            <div style={{ 
+                marginTop: "1.25rem",
+                paddingTop: "1.25rem",
+                borderTop: "1px solid rgba(255,255,255,0.08)",
+                display: "flex",
+                flexDirection: "column", 
+                gap: "0.5rem"
+            }}> 
+                <div style={{ 
+                    fontWeight: 600, 
+                    fontSize: "0.95rem", 
+                    color: "var(--foreground)",
+                }}> 
+                    Voice Memo
+                </div>
+                
+            </div>
+
         </div>
     )
 }
