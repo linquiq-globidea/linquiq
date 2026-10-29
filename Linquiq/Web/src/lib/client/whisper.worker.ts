@@ -1,4 +1,4 @@
-import { pipeline, env } from '@huggingface/transformers';
+import { pipeline, type Pipeline, env } from '@huggingface/transformers';
 
 // Skip local file checks in browser
 env.allowLocalModels = false;
@@ -7,9 +7,19 @@ if (env.backends?.onnx?.wasm) {
   env.backends.onnx.wasm.numThreads = 1;
 }
 
-let transcriber: any = null;
+let transcriber: Pipeline | null = null;
 
 self.postMessage({ status: 'init' });
+
+// Define an interface for the Hugging Face progress payload
+interface ModelProgress {
+  file: string;
+  progress?: number;
+  status?: string;
+  name?: string;
+  loaded?: number;
+  total?: number;
+}
 
 self.addEventListener('message', async (e) => {
   const { type, audioData } = e.data;
@@ -19,7 +29,7 @@ self.addEventListener('message', async (e) => {
       console.log("[Worker] Downloading Whisper model weights from Hugging Face...");
       
       transcriber = await pipeline('automatic-speech-recognition', 'onnx-community/whisper-tiny.en', {
-        progress_callback: (progress: any) => {
+        progress_callback: (progress: ModelProgress) => {
           console.log(`[Model Download] ${progress.file}: ${Math.round(progress.progress || 0)}%`);
         }
       });

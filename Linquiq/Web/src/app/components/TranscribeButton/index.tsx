@@ -1,9 +1,9 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { decodeAudioForTransformers } from "@/lib/client/decodeAudio";
 import { Button, CircularProgress, Typography, Box } from "@mui/material";
-import createLinq from "@/lib/server/createLinq";
+import createLinq from "@/lib/server/linq/createLinq";
 
 export const TranscribeButton = ({ fileUrl, fileId }: { fileUrl: string; fileId: string }) => {
     const router = useRouter();
@@ -14,7 +14,7 @@ export const TranscribeButton = ({ fileUrl, fileId }: { fileUrl: string; fileId:
     
     const workerRef = useRef<Worker | null>(null);
 
-    const saveTranscriptAsNote = async (text: string) => {
+    const saveTranscriptAsNote = useCallback(async (text: string) => {
         setProgress("Saving as note...");
         try {
             // Convert transcript string into text Blob
@@ -80,6 +80,7 @@ export const TranscribeButton = ({ fileUrl, fileId }: { fileUrl: string; fileId:
             if (!newTranscriptId) {
                 throw new Error("Could not extract new file ID from verify response");
             }
+            
             // Strip collection prefix if present
             if (newTranscriptId.includes('/')) {
                 newTranscriptId = newTranscriptId.split('/').pop();
@@ -93,12 +94,13 @@ export const TranscribeButton = ({ fileUrl, fileId }: { fileUrl: string; fileId:
             // Refresh the UI to show the new Linq
             router.refresh();
 
-        } catch (error: any) {
-            console.error("Failed to save note:", error);
+        } catch (error) {
+            const err = error as Error;
+            console.error("Failed to save note:", err);
             // Display the exact backend error in the UI
-            setProgress(`Failed to save to DB: ${error.message}`);
+            setProgress(`Failed to save to DB: ${err.message}`);
         }
-    };
+    }, [fileId, router]);
 
     useEffect(() => {
         workerRef.current = new Worker(new URL('@/lib/client/whisper.worker.ts', import.meta.url), {
@@ -130,7 +132,7 @@ export const TranscribeButton = ({ fileUrl, fileId }: { fileUrl: string; fileId:
         return () => {
             workerRef.current?.terminate();
         };
-    }, []);
+    }, [saveTranscriptAsNote]);
 
     const handleTranscribe = async () => {
         if (!workerRef.current || !fileUrl) return;
