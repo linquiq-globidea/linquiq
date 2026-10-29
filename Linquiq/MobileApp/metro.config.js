@@ -10,5 +10,9 @@ if (!config.resolver.assetExts.includes("wasm")) {
   config.resolver.assetExts.push("wasm");
 }
 
+if (!config.resolver.assetExts.includes("bin")) { 
+  config.resolver.assetExts.push("bin");
+}
+
 module.exports = withNativeWind(config, { input: "./global.css" });
 

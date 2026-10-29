@@ -2,7 +2,7 @@ import { auth } from "@clerk/nextjs/server"
 import { NextRequest, NextResponse } from "next/server"
 import { aql } from "arangojs"
 import { db } from "@/db"
-import { COLLECTIONS, type EntryRow, type LinkRow } from "@/db/schema"
+import { COLLECTIONS, type EntryRow} from "@/db/schema"
 import { s3Client, bucketName } from "@/lib/server/s3/module.s3client"
 import { GetObjectCommand } from "@aws-sdk/client-s3"
 import {
@@ -33,7 +33,7 @@ const getSnippet = (content: string, query: string): string | null => {
     return prefix + content.slice(start, end) + suffix
 }
 
-/** Prefer DB search extract; otherwise read at most SEARCH_EXTRACT_MAX_CHARS from S3. */
+// fetch local text content first
 const fetchFileText = async (
     userId: string,
     fileKey: string,
@@ -58,7 +58,7 @@ const fetchFileText = async (
     }
 }
 
-/** Simple concurrency pool for S3 reads. */
+//  Simple concurrency pool for S3 reads.
 async function mapPool<T, R>(
     items: T[],
     concurrency: number,
@@ -131,20 +131,20 @@ export async function GET(request: NextRequest) {
     const textJobs: TextJob[] = []
 
     for (const file of allFiles) {
-        // 1) check file name
+        // check file name
         if (file.name.toLowerCase().includes(queryLower)) {
             results.push({ file, matchedIn: "name", snippet: file.name })
             matchedIds.add(file.id)
             continue
         }
 
-        // 2) queue text content check
+        // queue text content check
         if (TEXT_TYPES.includes(file.type) && file.file_id) {
             textJobs.push({ file, kind: "self" })
             continue
         }
 
-        // 3) check linq linked files (names first; queue text)
+        // check linq linked files (names first; queue text)
         if (isLinqType(file.type)) {
             const linkCursor = await db.query<{ entries: EntryRow }>(aql`
                 FOR l IN ${linksCol}

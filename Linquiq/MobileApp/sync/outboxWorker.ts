@@ -6,11 +6,12 @@
  * It is safe to call concurrently — a guard flag prevents double-runs.
  */
 
+import { saveLocal } from '../sync/saveLocal';
 import { uploadFile, uploadNoteText } from '../api/upload';
 import { transcribeAudio } from '../api/transcribe';
 import { logPerf } from '../utils/perfLog';
 import { devLog, errorMessage } from '../utils/safeLog';
-import { DEFAULT_LINQ_NAME, truncateNameForLog } from '../utils/helpers';
+import { DEFAULT_LINQ_NAME, truncateNameForLog, newLocalFileId} from '../utils/helpers';
 import { deleteFileById, renameFile } from '../api/files';
 import { createBundle, addFilesToBundle, removeFilesFromBundle, invalidateBundleContentsCache } from '../api/bundles';
 import {
@@ -21,7 +22,7 @@ import {
   type OutboxPayload,
 } from '../db/outbox';
 import type { OutboxRow } from '../db/schema';
-import { markFileSynced, markBundleSynced, resolveChildIdsForBundle, getBundleById } from '../db/fileRepo';
+import { markFileSynced, markBundleSynced, resolveChildIdsForBundle, getBundleById, upsertBundle } from '../db/fileRepo';
 import { migrateListThumbCache } from '../utils/listThumbCache';
 
 const MAX_RETRIES = 5;
@@ -165,36 +166,78 @@ for (let i = 0; i < jobs.length; i++) {
 async function processJob(payload: OutboxPayload): Promise<void> {
   switch (payload.op) {
     case 'upload_file': {
+
       const { localId, fileUri, name } = payload;
-      const { serverFileId } = await uploadFile(fileUri, name, localId);
+      // Extract base filename so backend validation passes
+      const safeFilename = String(name ?? "").split(/[\/\\]/).pop() || "upload.bin";
+      const { serverFileId } = await uploadFile(fileUri, safeFilename, localId);
+
       // The `url` returned by uploadFile is the presigned PUT URL (write-only).
       // Storing it as the display URL would cause PDFs/images to show garbage.
       // Pass null so the local file:// path stays as the display URL until
       // pullAndMerge fetches the correct presigned GET URL from the server.
       await markFileSynced(localId, serverFileId, undefined);
+
       if (serverFileId && serverFileId !== localId) {
+
         await migrateListThumbCache(localId, serverFileId).catch(() => undefined);
       }
-        // Queue Whisper only for voice recordings.
-if (
-  serverFileId &&
-  /^voice_.*\.m4a$/i.test(name)
-) {
-  await enqueue({
-    op: 'transcribe_audio',
-    serverFileId,
-  });
-}
+
+       // Queue Whisper only for voice recordings.
+      if (serverFileId && /^voice_.*\.m4a$/i.test(safeFilename)
+      ) {
+        await enqueue({
+          op: 'transcribe_audio',
+          serverFileId,
+        });
+      }
+
       break;
     }
     case 'transcribe_audio': {
-  const { serverFileId } = payload;
+      const { serverFileId } = payload;
 
-  // Sends the audio to Whisper and saves the transcript in SQLite.
-  await transcribeAudio(serverFileId);
+      // PREVIOUSLY: Sends the audio to Whisper and saves the transcript in SQLite. 
+      // CURRENTLY (Might be temporary): Sends the audio to Next.js backend to get text
+      const text = await transcribeAudio(serverFileId);
 
-  break;
-}
+      // Link transcription to a note
+      if (text && text.trim()) { 
+        const noteId = newLocalFileId();
+        const bundleId = newLocalFileId(); 
+
+        // create new note file locally
+        await saveLocal({ 
+          localId: noteId, 
+          name: `Transcription.txt`, 
+          type: "Note", 
+          contentType: "txt", 
+          content: text,
+          creator: "me",
+        }); 
+
+        // create linq for original audio and new note 
+        await upsertBundle({ 
+          id: bundleId, 
+          name: "Voice Memo", 
+          type: "Link", 
+          created_at: new Date().toISOString(), 
+          creator: "me",
+          child_ids: JSON.stringify([serverFileId, noteId]),
+          dirty: 1,
+          deleted: 0,
+        }); 
+
+        // Queue bundle creation to sync to ArangoDB 
+        await enqueue({ 
+          op: "create_bundle", 
+          localBundleId: bundleId, 
+          childLocalIds: [serverFileId, noteId],
+        });
+      }
+
+      break;
+    }
     case 'upload_blob': {
       const { localId, content, name } = payload;
       // String PUT — do not use Blob or FileSystem.uploadAsync on Expo Go.

@@ -9,7 +9,6 @@ import {
   S3ServiceException,
 } from "@aws-sdk/client-s3";
 import { getAuthedUserId } from "@/lib/server/getAuthedUserId";
-import { db } from "@/db";
 import { createFile } from "@/lib/server/createFile";
 import type { FileData } from "@/lib/Types/Types";
 import type { EntryRow } from "@/db/schema";
@@ -125,7 +124,7 @@ const headObjectMeta = async (profileId: string, key: string, fileName: string):
       
       // Pass the check instantly
       return { ok: true, contentLength: fileStats.size, contentType: "text/plain" };
-    } catch (err) {
+    } catch {
       return { ok: false, reason: "missing" };
     }
   }

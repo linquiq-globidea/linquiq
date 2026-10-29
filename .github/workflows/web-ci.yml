@@ -18,26 +18,26 @@ defaults:
 
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    runs-on: arc-runner-cse120
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
           cache-dependency-path: Linquiq/Web/package-lock.json
 
-      - run: npm ci
+      - run: npm install
 
       - run: npm run lint
 
       - run: npm test
 
       - run: npm run build
-
-      - run: npx tsc --noEmit
         env:
           # Build-time placeholders so Next can compile without real secrets
-          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_ci_placeholder
-          CLERK_SECRET_KEY: sk_test_ci_placeholder
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS5jb20k # gitleaks:allow
+          CLERK_SECRET_KEY: sk_test_1234567890abcdef1234567890abcdef # gitleaks:allow
+
+      - run: npx tsc --noEmit

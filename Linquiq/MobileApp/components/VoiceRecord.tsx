@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
-import { Alert } from "react-native";
+import { Platform, Alert } from "react-native";
 import { useAudioRecorder, AudioModule, RecordingPresets } from "expo-audio";
+import { initWhisper } from 'whisper.rn';
 import { formatDateTime } from "../utils/helpers";
 import {
   ensureMicrophonePermission,
@@ -9,6 +10,7 @@ import {
 } from "../utils/permissions";
 import { track } from "../utils/perfLog";
 import { logSafeError, logSafeWarn } from "../utils/safeLog";
+const whisperModel = require("../assets/models/ggml-tiny.en-q5_1.bin");
 
 export type FileItem = {
   id: number;
@@ -51,7 +53,10 @@ function buildUniqueMp3Name(now = new Date()) {
   const mi = String(now.getMinutes()).padStart(2, "0");
   const ss = String(now.getSeconds()).padStart(2, "0");
   const sid = shortId();
-  return `voice_${yyyy}-${mm}-${dd}_${hh}-${mi}-${ss}_${sid}.m4a`;
+
+  // use iOS .wav and Android .m4a for whisper compatibility
+  const ext = Platform.OS === "ios" ? ".wav" : ".m4a";
+  return `voice_${yyyy}-${mm}-${dd}_${hh}-${mi}-${ss}_${sid}${ext}`;
 }
 
 export const useVoiceRecord = ({
@@ -69,7 +74,31 @@ export const useVoiceRecord = ({
   const [recordingElapsed, setRecordingElapsed] = useState(0);
 
   // Initialize expo-audio recorder using high quality preset
-  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  // const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const audioRecorder = useAudioRecorder({ 
+    isMeteringEnabled: true, 
+    extension: Platform.OS === "ios" ? ".wav" : ".m4a",
+    sampleRate: 16000, 
+    numberOfChannels: 1,
+    bitRate: 256000,
+    ios: { 
+      extension: '.wav', 
+      audioQuality: 127, 
+      linearPCMBitDepth: 16, 
+      linearPCMIsBigEndian: false, 
+      linearPCMIsFloat: false, 
+    }, 
+    android: { 
+      extension: '.m4a',
+      outputFormat: 'mpeg4',
+      audioEncoder: 'aac',
+      sampleRate: 16000,
+    }, 
+    web: { 
+      mimeType: 'audio/webm', 
+      bitsPerSecond: 128000,
+    },
+  })
   
   const isPreparingRef = useRef<boolean>(false);
   const countdownIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -160,6 +189,27 @@ await audioRecorder.record();
       const durationMs = Math.round((audioRecorder.currentTime ?? 0) * 1000);
       t.step("length measured");
 
+      // run whisper locally 
+      t.step("running local transcription"); 
+      const whisperContext = await initWhisper({ 
+        filePath: whisperModel,
+      }); 
+
+      // transcribe local file instantly 
+
+      const { promise } = whisperContext.transcribe(uri, { 
+        language: 'en', 
+        tokenTimestamps: false,
+      });
+
+      const { result: transcribedText } = await promise;
+
+      console.log("[Whisper] Raw Output:", `"${transcribedText}"`);
+
+      // release model 
+      await whisperContext.release();
+      t.step("transcription complete");
+
       const now = new Date();
       const formattedDate = formatDateTime(now);
       const timestampISO = now.toISOString();
@@ -181,7 +231,7 @@ await audioRecorder.record();
         creator: currentUserEmail ?? "me",
         url: uri,                    // local file:// URI (used by upload step in App.tsx)
         uri,                         // added for compatibility with App.tsx (recordingItem?.uri)
-        content: "",
+        content: transcribedText,
         durationMs,
         mediaType: "audio",
       };
