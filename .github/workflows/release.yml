@@ -12,12 +12,12 @@ permissions:
   id-token: write
 
 jobs:
-  release-please:
+  release:
     name: Semantic Release
     runs-on: arc-runner-cse120
     outputs:
-      released: ${{ steps.release.outputs['Linquiq/Web--release_created'] }}
-      tag: ${{ steps.release.outputs['Linquiq/Web--tag_name'] }}
+      released: ${{ steps.semantic.outputs.new_release_published }}
+      tag: ${{ steps.semantic.outputs.new_release_version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -81,13 +81,13 @@ jobs:
     name: Build Mobile (EAS)
     needs: release
     runs-on: arc-runner-cse120
-    if: ${{ needs.release-please.outputs.released == 'true' }}
+    if: ${{ needs.release.outputs.released == 'true' }}
     
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.release-please.outputs.tag }}
+          ref: ${{ needs.release.outputs.tag }}
           fetch-depth: 0
 
       - name: Setup Node
