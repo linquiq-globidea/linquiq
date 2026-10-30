@@ -6,5 +6,8 @@ on:
 jobs:
   release:
     runs-on: arc-runner-cse120
+    permissions: 
+      contents: write
+      pull-requests: write
     steps:
       - uses: googleapis/release-please-action@v4
