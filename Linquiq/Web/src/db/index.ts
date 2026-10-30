@@ -24,6 +24,8 @@ export async function ensureGraphIndexes() {
     }); 
 
     // prevents duplicate edges
+    await links.ensureIndex({ 
+      type: "persistent", 
       fields: ["_from", "_to"], 
       unique: true,
     }); 
