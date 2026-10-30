@@ -68,7 +68,7 @@
   },
   "jest": {
     "preset": "jest-expo",
-    "moduleNameMapper": { 
+    "moduleNameMapper": {
       "\\.bin$": "<rootDir>/__mocks__/fileMock.js"
     },
     "transformIgnorePatterns": [
