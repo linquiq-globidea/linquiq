@@ -16,11 +16,14 @@ jobs:
     name: Semantic Release
     runs-on: arc-runner-cse120
     outputs:
-      web_released: ${{ steps.release.outputs['Linquiq/Web--release_created'] }}
-      web_tag: ${{ steps.release.outputs['Linquiq/Web--tag_name'] }}
-      mobile_released: ${{ steps.release.outputs['Linquiq/MobileApp--release_created'] }}
-      mobile_tag: ${{ steps.release.outputs['Linquiq/MobileApp--tag_name'] }}
+      released: ${{ steps.release.outputs['Linquiq/Web--release_created'] }}
+      tag: ${{ steps.release.outputs['Linquiq/Web--tag_name'] }}
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with: 
+          fetch-depth: 0
+
       - name: Generate GitHub App Token
         id: generate_token
         uses: actions/create-github-app-token@v1
@@ -28,19 +31,17 @@ jobs:
           app-id: ${{ secrets.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
 
-      - name: Run Release Please
-        id: release
-        uses: googleapis/release-please-action@v4
-        with:
-          token: ${{ steps.generate_token.outputs.token }} 
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
+      - name: Run Semantic Release
+        id: semantic
+        uses: cycjimmy/semantic-release-action@v4
+        env: 
+          GITHUB_TOKEN: ${{ steps.generate_token.outputs.token }} 
 
   docker:
     name: Build and Release Web (Docker)
-    needs: release-please
+    needs: release
     runs-on: arc-runner-cse120
-    if: ${{ needs.release-please.outputs.web_released == 'true' }}
+    if: ${{ needs.release.outputs.released == 'true' }}
     
     env:
       REGISTRY: ghcr.io
@@ -50,7 +51,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.release-please.outputs.web_tag }}
+          ref: ${{ needs.release.outputs.tag }}
           fetch-depth: 0
 
       - name: Log in to GHCR
@@ -78,15 +79,15 @@ jobs:
 
   mobile:
     name: Build Mobile (EAS)
-    needs: release-please
+    needs: release
     runs-on: arc-runner-cse120
-    if: ${{ needs.release-please.outputs.mobile_released == 'true' }}
+    if: ${{ needs.release-please.outputs.released == 'true' }}
     
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.release-please.outputs.mobile_tag }}
+          ref: ${{ needs.release-please.outputs.tag }}
           fetch-depth: 0
 
       - name: Setup Node
