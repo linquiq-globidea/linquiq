@@ -14,24 +14,32 @@ permissions:
 jobs:
   release-please:
     name: Semantic Release
-    runs-on: ubuntu-latest
+    runs-on: arc-runner-cse120
     outputs:
       web_released: ${{ steps.release.outputs['Linquiq/Web--release_created'] }}
       web_tag: ${{ steps.release.outputs['Linquiq/Web--tag_name'] }}
       mobile_released: ${{ steps.release.outputs['Linquiq/MobileApp--release_created'] }}
       mobile_tag: ${{ steps.release.outputs['Linquiq/MobileApp--tag_name'] }}
     steps:
+      - name: Generate GitHub App Token
+        id: generate_token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
       - name: Run Release Please
         id: release
         uses: googleapis/release-please-action@v4
         with:
+          token: ${{ steps.generate_token.outputs.token }} 
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
   docker:
     name: Build and Release Web (Docker)
     needs: release-please
-    runs-on: ubuntu-latest
+    runs-on: arc-runner-cse120
     if: ${{ needs.release-please.outputs.web_released == 'true' }}
     
     env:
@@ -71,7 +79,7 @@ jobs:
   mobile:
     name: Build Mobile (EAS)
     needs: release-please
-    runs-on: ubuntu-latest
+    runs-on: arc-runner-cse120
     if: ${{ needs.release-please.outputs.mobile_released == 'true' }}
     
     steps:
