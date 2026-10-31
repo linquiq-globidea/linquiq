@@ -163,7 +163,7 @@ export async function DELETE(request: NextRequest) {
         // Delete the link
         await db.query(aql`
             FOR l IN ${linksCol}
-                FILTER l.to_id == ${fromVertex} AND l.from_id == ${toVertex}
+                FILTER l._from == ${fromVertex} AND l._to == ${toVertex}
                 REMOVE l IN ${linksCol}
         `);
     }
