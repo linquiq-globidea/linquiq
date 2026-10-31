@@ -54,25 +54,14 @@ export const createFile = async (
   try {
     const cursor = await db.query<EntryRow>(aql`
       FOR doc IN ${sentFiles}
-        // insert the file document
         INSERT doc INTO ${entriesCol}
-        LET newEntry = NEW
-        
-        // draw the graph edge connecting the User to the File
-        // _from and _to must be full document IDs (like 'users/user_2ABC...')
-        INSERT {
-          _from: CONCAT('users/', ${userId}), 
-          _to: newEntry._id,
-          synced_at: DATE_NOW()
-        } INTO ${edgesCol}
-        
-        // return the file document for the frontend state
-        RETURN newEntry
+        RETURN NEW
     `);
+
     return await cursor.all();
   } catch (err) {
-    // Retry after a successful verify can hit unique(_key/id) — return existing rows
-    // only when they belong to this user.
+    /* Retry after a successful verify can hit unique(_key/id)
+    Return existing rows only when they belong to this user */
     const ids = sentFiles
       .map((f) => f.id)
       .filter((id): id is string => typeof id === "string" && id.length > 0);
