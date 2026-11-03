@@ -49,7 +49,6 @@ export const createFile = async (
   }
 
   const entriesCol = db.collection(COLLECTIONS.ENTRIES);
-  const edgesCol = db.collection(COLLECTIONS.LINKS);
 
   try {
     const cursor = await db.query<EntryRow>(aql`
