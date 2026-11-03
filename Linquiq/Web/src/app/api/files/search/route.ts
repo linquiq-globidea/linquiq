@@ -1,12 +1,12 @@
 import { getAuthedUserId } from "@/lib/server/getAuthedUserId"
-import { NextResponse } from "next/server"
+import { NextResponse, NextRequest } from "next/server"
 import { aql } from "arangojs"
 import { db } from "@/db"
 import { COLLECTIONS, type EntryRow} from "@/db/schema"
 import { EmbeddingsPipeline } from "@/lib/server/embeddings"
 import { MAX_SEARCH_QUERY_CHARS } from "@/lib/server/uploadValidation" 
 
-export async function GET(request) { 
+export async function GET(request: NextRequest) { 
 
     const userId = await getAuthedUserId(request) 
 
@@ -26,6 +26,7 @@ export async function GET(request) {
         // vector user search query 
         const queryVector = await EmbeddingsPipeline.generateVector(q);
         const entriesCol = db.collection(COLLECTIONS.ENTRIES);
+        const linksCol = db.collection(COLLECTIONS.LINKS);
         let cursor;
 
         // Hybrid search logic
@@ -41,14 +42,34 @@ export async function GET(request) {
                     // equalize query case
                     LET queryLower = LOWER(${q}) 
                     LET nameMatch = LIKE(LOWER(e.name), CONCAT("%", queryLower, "%"))
-                    LET descMatch = e.description != null AND LIKE(LOWER(e.description), CONCAT("%", queryLower, "%"))
-
+                    LET contentMatch = e.description != null AND LIKE(LOWER(e.description), CONCAT("%", queryLower, "%"))
 
                     // Keyword
-                    LET keywordScore = nameMatch OR descMatch ? 0.3 : 0
+                    LET keywordScore = nameMatch OR contentMatch ? 0.3 : 0
 
                     // Combination score
-                    LET finalScore = semanticScore + keywordScore;
+                    LET selfScore = semanticScore + keywordScore
+
+                    // Score Linked (Files with no text content, Linqs)
+                    LET linkedMatches = ( 
+                        FOR v IN 1..1 OUTBOUND e._id ${linksCol} 
+                            LET linkedEmbedVec = IS_ARRAY(v.embedding) ? v.embedding : ${new Array(384).fill(0)}
+                            LET linkedSemanticScore = IS_ARRAY(v.embedding) ? COSINE_SIMILARITY(linkedEmbedVec, ${queryVector}) : 0
+                            LET linkedText = v.description != null ? v.description : v.content
+                            LET linkedNameMatch = LIKE(LOWER(v.name), CONCAT("%", queryLower, "%"))
+                            LET linkedContentMatch = linkedText != null AND LIKE(LOWER(linkedText), CONCAT("%", queryLower, "%"))
+                            LET linkedKeywordScore = linkedNameMatch OR linkedContentMatch ? 0.3 : 0
+                            LET linkedFinalScore = linkedSemanticScore + linkedKeywordScore
+                            RETURN { 
+                                score: linkedFinalScore,
+                                name: v.name,
+                                content: linkedText != null ? SUBSTRING(linkedText, 0, 100) : null
+                            }
+                    )
+
+                    LET bestLink = LENGTH(linkedMatches) > 0 ? linkedMatches[0] : {score: 0, name: null, content: null}
+
+                    LET finalScore = MAX([selfScore, bestLink.score])
 
                     FILTER finalScore > 0.4 
                     SORT finalScore DESC
@@ -72,9 +93,36 @@ export async function GET(request) {
             // keyword search in case semantic fails
             cursor = await db.query(aql` 
                 FOR e IN ${entriesCol} 
-                    FILTER e.owner_id == ${userId} 
-                    FILTER LIKE(LOWER(e.name), CONCAT("%", LOWER(${q}), "%")) 
-                    SORT e.name 
+                    FILTER e.owner_id == ${userId}  
+
+                    // Score Self
+                    LET queryLower = LOWER(${q})
+                    LET textBody = e.description != null ? e.description : e.content
+                    LET nameMatch = LIKE(LOWER(e.name), CONCAT("%", queryLower, "%"))
+                    LET descMatch = textBody != null AND LIKE(LOWER(textBody), CONCAT("%", queryLower, "%"))
+                    LET selfScore = nameMatch OR descMatch ? 0.7 : 0
+
+                    // Score Links
+                    LET linkedMatches = (
+                        FOR v IN 1..1 OUTBOUND e ${linksCol}
+                            LET linkedText = v.description != null ? v.description : v.content
+                            LET linkedNameMatch = LIKE(LOWER(v.name), CONCAT("%", queryLower, "%"))
+                            LET linkedDescMatch = linkedText != null AND LIKE(LOWER(linkedText), CONCAT("%", queryLower, "%"))
+                            LET linkedScore = linkedNameMatch OR linkedDescMatch ? 0.7 : 0
+                            FILTER linkedScore > 0.4
+                            SORT linkedScore DESC
+                            RETURN { 
+                                score: linkedScore, 
+                                name: v.name, 
+                                content: linkedText != null ? SUBSTRING(linkedText, 0, 100) : null 
+                            }
+                    )
+
+                    LET bestLink = LENGTH(linkedMatches) > 0 ? linkedMatches[0] : {score: 0, name: null, content: null}
+                    LET finalScore = MAX([selfScore, bestLink.score])
+
+                    FILTER finalScore > 0.4
+                    SORT finalScore DESC
                     LIMIT 15 
                     RETURN { 
                         file: {  
@@ -86,14 +134,15 @@ export async function GET(request) {
                             creator_id: e.creator_id,
                             creator_email: e.creator_email
                         }, 
-                        matchedIn: "name",
-                        snippet: e.description != null ? SUBSTRING(e.description, 0, 100) : null
+                        matchedIn: finalScore == bestLink.score AND finalScore > selfScore ? bestLink.name : null,
+                        matchedLinkName: finalScore == bestLink.score AND finalScore > selfScore ? bestLink.name : null,
+                        content: finalScore == bestLink.score AND finalScore > selfScore ? bestLink.content : (textBody != null ? SUBSTRING(textBody, 0, 100) : null)
                     }
             `);
         }
     
 
-        // actual search
+        // return search results
         const results = await cursor.all();
         return NextResponse.json({ data: results }, { status: 200 });
 
