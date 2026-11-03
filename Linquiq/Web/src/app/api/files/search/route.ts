@@ -38,11 +38,17 @@ export async function GET(request) {
                     LET embedVec = IS_ARRAY(e.embedding) ? e.embedding : ${new Array(384).fill(0)}
                     LET semanticScore = IS_ARRAY(e.embedding) ? COSINE_SIMILARITY(embedVec, ${queryVector}) : 0
 
+                    // equalize query case
+                    LET queryLower = LOWER(${q}) 
+                    LET nameMatch = LIKE(LOWER(e.name), CONCAT("%", queryLower, "%"))
+                    LET descMatch = e.description != null AND LIKE(LOWER(e.description), CONCAT("%", queryLower, "%"))
+
+
                     // Keyword
-                    LET keywordScore = LIKE(LOWER(e.name), CONCAT("%", LOWER(${q}), "%")) ? 0.7 : 0
+                    LET keywordScore = nameMatch OR descMatch ? 0.3 : 0
 
                     // Combination score
-                    LET finalScore = MAX([semanticScore, keywordScore])
+                    LET finalScore = semanticScore + keywordScore;
 
                     FILTER finalScore > 0.4 
                     SORT finalScore DESC
