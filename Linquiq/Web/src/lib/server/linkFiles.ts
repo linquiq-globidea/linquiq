@@ -32,7 +32,10 @@ export const linkFiles = async (
                 _from: ${fromVertex},
                 _to: ${toVertex},
                 from_id: ${from_id},
-                to_id: ${to_id}
+                to_id: ${to_id},
+                owner_id: ${userId}, 
+                relationship: "CONTAINS",
+                createdAt: DATE_ISO8601(DATE_NOW())
             } INTO ${linksCol}
             RETURN NEW
         `);
