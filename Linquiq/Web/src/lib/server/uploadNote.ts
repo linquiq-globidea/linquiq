@@ -19,7 +19,8 @@ export const uploadNote = async (title: string, content: string, parentBundleId?
             content: ${content},
             type: "Note",
             contentType: "txt",
-            creator: ${userId},
+            owner_id: ${userId},
+            creator_id: ${userId},
             createdAt: DATE_ISO8601(DATE_NOW())
         } INTO ${entriesCol}
         RETURN NEW

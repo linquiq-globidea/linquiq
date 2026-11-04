@@ -96,8 +96,8 @@ export const TranscribeButton = ({ fileUrl, fileId }: { fileUrl: string; fileId:
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({   
                     links: [{ 
-                        file_from : newTranscriptId,
-                        file_to: fileId,
+                        file_from : fileId,
+                        file_to: newTranscriptId,
                         relationship: "TRANSCRIPT_OF"
                     }]
                 })
