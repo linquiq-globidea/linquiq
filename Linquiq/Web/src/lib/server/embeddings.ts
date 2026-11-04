@@ -11,7 +11,10 @@ export class EmbeddingsPipeline{
 
     static async getInstance() {
         if (this.instance === null) {
-            this.instance = pipeline(this.task, this.model);
+            this.instance = pipeline(this.task, this.model).catch((error) => { 
+                this.instance = null;
+                throw error;
+            })
         }
         return this.instance;
     }
