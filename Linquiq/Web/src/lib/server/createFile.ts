@@ -3,7 +3,6 @@ import { clerkClient } from "@clerk/nextjs/server";
 import { aql } from "arangojs";
 import { COLLECTIONS, entryTable, type EntryRow } from "@/db/schema";
 import { db } from "@/db";
-import type { FileData } from "../Types/Types";
 import { EntryIdConflictError, isUniqueViolation } from "./entryIdConflict";
 import { isLinqType, LINQ_TYPE } from "@/lib/linqType";
 import { EmbeddingsPipeline } from "./embeddings";

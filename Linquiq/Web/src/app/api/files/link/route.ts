@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
                 from_id: ${file_from},
                 to_id: ${file_to},
                 owner_id: ${userId}, 
-                relationship: ${link.relationship || "RELATES_TO"},
+                relationship: ${link.relationship || "RELATED_TO"},
                 createdAt: DATE_ISO8601(DATE_NOW())
             } INTO ${linksCol}
         `);
