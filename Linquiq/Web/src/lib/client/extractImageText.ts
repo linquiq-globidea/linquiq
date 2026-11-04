@@ -127,15 +127,19 @@ export async function extractImageText(
     const results: OcrResult[] = [];
 
     // Attempt 1: Original image.
-    const original = await worker.recognize(file);
+    try {
+        const original = await worker.recognize(file);
 
-    results.push(
-      makeResult(
-        "Original",
-        original.data.text,
-        original.data.confidence
-      )
-    );
+        results.push(
+          makeResult(
+            "Original",
+            original.data.text,
+            original.data.confidence
+          )
+        ); 
+    } catch (error) { 
+        console.warn("Raw ocr failure", error); 
+    }
 
     completed = 1;
     onProgress?.(33);
