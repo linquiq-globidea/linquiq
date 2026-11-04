@@ -63,11 +63,11 @@ export async function GET(request: NextRequest) {
                             RETURN { 
                                 score: linkedFinalScore,
                                 name: v.name,
-                                content: linkedText != null ? SUBSTRING(linkedText, 0, 100) : null
+                                snippet: linkedText != null ? SUBSTRING(linkedText, 0, 100) : null
                             }
                     )
 
-                    LET bestLink = LENGTH(linkedMatches) > 0 ? linkedMatches[0] : {score: 0, name: null, content: null}
+                    LET bestLink = LENGTH(linkedMatches) > 0 ? linkedMatches[0] : {score: 0, name: null, snippet: null}
 
                     LET finalScore = MAX([selfScore, bestLink.score])
 
@@ -114,11 +114,11 @@ export async function GET(request: NextRequest) {
                             RETURN { 
                                 score: linkedScore, 
                                 name: v.name, 
-                                content: linkedText != null ? SUBSTRING(linkedText, 0, 100) : null 
+                                snippet: linkedText != null ? SUBSTRING(linkedText, 0, 100) : null 
                             }
                     )
 
-                    LET bestLink = LENGTH(linkedMatches) > 0 ? linkedMatches[0] : {score: 0, name: null, content: null}
+                    LET bestLink = LENGTH(linkedMatches) > 0 ? linkedMatches[0] : {score: 0, name: null, snippet: null}
                     LET finalScore = MAX([selfScore, bestLink.score])
 
                     FILTER finalScore > 0.4
@@ -136,7 +136,7 @@ export async function GET(request: NextRequest) {
                         }, 
                         matchedIn: finalScore == bestLink.score AND finalScore > selfScore ? bestLink.name : null,
                         matchedLinkName: finalScore == bestLink.score AND finalScore > selfScore ? bestLink.name : null,
-                        content: finalScore == bestLink.score AND finalScore > selfScore ? bestLink.content : (textBody != null ? SUBSTRING(textBody, 0, 100) : null)
+                        snippet: finalScore == bestLink.score AND finalScore > selfScore ? bestLink.snippet : (textBody != null ? SUBSTRING(textBody, 0, 100) : null)
                     }
             `);
         }
