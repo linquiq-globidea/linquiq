@@ -69,14 +69,14 @@ describe("GET /api/files/search", () => {
     });
 
     it("rejects unauthenticated requests", async () => {
-        vi.mocked(getAuthedUserId).mockResolvedValueOnce(null as any); 
+        vi.mocked(getAuthedUserId).mockResolvedValueOnce(null); 
         const res = await GET(new NextRequest("http://localhost:3000/api/files/search?q=test"));
         expect(res.status).toBe(401);
         expect(db.query).not.toHaveBeenCalled();
     });
 
     it("returns an empty list when nothing matches", async () => {
-        vi.mocked(db.query).mockResolvedValueOnce({ all: vi.fn().mockResolvedValue([]) } as any);
+        vi.mocked(db.query).mockResolvedValueOnce({ all: vi.fn().mockResolvedValue([]) } as unknown as Awaited<ReturnType<typeof db.query>> );
         const res = await GET(new NextRequest("http://localhost:3000/api/files/search?q=zzz"));
         expect(res.status).toBe(200);
         expect((await res.json()).data).toEqual([]);
