@@ -55,6 +55,7 @@ type FileDetailModalProps = {
    */
   hostedInModal?: boolean;
   onRename?: (name: string) => void | Promise<void>;
+  onExtractText?: (imageUri: string) => void | Promise<void>;
 };
 
 // Strip HTML to plain text and preserve line breaks (web app uses <p>, <br>, etc.)
@@ -226,6 +227,7 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
   startFullscreen = false,
   hostedInModal = false,
   onRename,
+  onExtractText,
 }) => {
   // ⚠️ Do NOT return before hooks; decide rendering after hooks run.
   const hidden = !isVisible || !selectedFile;
@@ -826,6 +828,29 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
                     </View>
                   </TouchableOpacity>
                 ))}
+
+              {isImagePreview && onExtractText && imagePreviewStatus !== "error" && (
+                <TouchableOpacity
+                  onPress={() => {
+                    if (displayMediaUri) {
+                      void onExtractText(displayMediaUri);
+                    }
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Extract text from image"
+                  style={{
+                    backgroundColor: "#D7827E",
+                    borderRadius: 10,
+                    paddingVertical: 12,
+                    alignItems: "center",
+                    marginTop: 12,
+                  }}
+                >
+                  <Text style={{ color: "white", fontSize: 15, fontWeight: "600" }}>
+                    Extract Text (OCR)
+                  </Text>
+                </TouchableOpacity>
+              )}
 
               {isVideoPreview && displayMediaUri && (
                 <View
