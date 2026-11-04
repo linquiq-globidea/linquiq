@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
                 LIMIT 1
                 RETURN l
         `);
-        const existingLink = await existingCursor.all();
+        const existingLink = await existingCursor.next();
 
         if (existingLink) {
             continue;
@@ -88,7 +88,7 @@ export async function POST(request: NextRequest) {
                 _from: ${fromVertex},
                 _to: ${toVertex},
                 from_id: ${file_from},
-                to_id: ${file_to}
+                to_id: ${file_to},
                 owner_id: ${userId}, 
                 relationship: "CONTAINS",
                 createdAt: DATE_ISO8601(DATE_NOW())
