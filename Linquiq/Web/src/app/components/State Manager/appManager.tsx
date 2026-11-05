@@ -338,8 +338,9 @@ export const useFileStore = create<FileManagerState>()((set, get) => ({
     deleteFiles: async () => {
         const { selectedFiles, SetFiles, ClearSelection } = get();
         const fileIds = Array.from(selectedFiles);
-        
-        await Promise.all(fileIds.map(async (fileId) => {
+        const successfulDeletes = new Set<string>();
+
+        for (const fileId of fileIds) {
             const response = await fetch(`/api/files/${fileId}`, {
                 method: "DELETE",
                 credentials: "include",
@@ -347,11 +348,13 @@ export const useFileStore = create<FileManagerState>()((set, get) => ({
 
             if (!response.ok) {
                 logSafeError(`delete file id${idForLog(fileId)}`);
+            } else { 
+                successfulDeletes.add(fileId);
             }
-        }));
+        }
 
         // Update the store to remove deleted files
-        SetFiles(Array.from(get().files.values()).filter(file => !selectedFiles.has(file.id)));
+        SetFiles(Array.from(get().files.values()).filter(file => !successfulDeletes.has(file.id)));
         ClearSelection();
     }
 }));

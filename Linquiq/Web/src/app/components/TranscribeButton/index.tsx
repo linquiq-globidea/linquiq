@@ -3,6 +3,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { decodeAudioForTransformers } from "@/lib/client/decodeAudio";
 import { Button, CircularProgress, Typography, Box } from "@mui/material";
+import { useFileStore, type File } from "@/app/components/State Manager/appManager";
 import createLinq from "@/lib/server/Linq/createLinq";
 
 export const TranscribeButton = ({ fileUrl, fileId }: { fileUrl: string; fileId: string }) => {
@@ -87,12 +88,58 @@ export const TranscribeButton = ({ fileUrl, fileId }: { fileUrl: string; fileId:
             }
 
             // Call Server Action to group the original audio and the transcript together
-            await createLinq([fileId, newTranscriptId], "Audio Transcription");
+            const created = await createLinq([fileId, newTranscriptId], "Audio Transcription");
+
+            // Directly link audio and transcript
+            await fetch('/api/files/link', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({   
+                    links: [{ 
+                        file_from : newTranscriptId,
+                        file_to: fileId,
+                        relationship: "TRANSCRIPT_OF"
+                    }]
+                })
+            });
 
             setProgress("Saved & Linqed!");
             
             // Refresh the UI to show the new Linq
-            router.refresh();
+            const { UpdateFiles } = useFileStore.getState();
+            const newLinqRow = created?.linq ?? created?.bundle; 
+            const filesToUpdate: File[] = [];
+
+            // maps the backend JSON response to the File type expected by the frontend state manager
+            const mapToFileState = (data: unknown): File | null => { 
+                if (!data || typeof data !== "object") return null; 
+
+                const obj = data as Record<string, unknown>; 
+                const id = String(obj.id ?? obj._key ?? ""); 
+                if (!id) return null; 
+
+                return { 
+                    id, 
+                    creator_id: String(obj.creator_id ?? ""),
+                    name: String(obj.name ?? "Untitled"),
+                    type: String(obj.type ?? "unknown"),
+                    description: typeof obj.description === "string" ? obj.description : null,
+                    file_id: typeof obj.file_id === "string" ? obj.file_id : null,
+                    createdAt: String(obj.createdAt ?? obj.created_at ?? new Date().toISOString()),
+                    creator_email: typeof obj.creator_email === "string" ? obj.creator_email : null,
+                };
+            };
+
+            // map and push 
+            const mappedLinq = mapToFileState(newLinqRow); 
+            if (mappedLinq) filesToUpdate.push(mappedLinq);
+
+            const mappedNote = mapToFileState(createdFile);
+            if (mappedNote) filesToUpdate.push(mappedNote);
+
+            if (filesToUpdate.length > 0) { 
+                UpdateFiles(filesToUpdate);
+            }
 
         } catch (error) {
             const err = error as Error;

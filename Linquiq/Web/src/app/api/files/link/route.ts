@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
+import { getAuthedUserId } from "@/lib/server/getAuthedUserId";
 import { aql } from "arangojs";
 import { db } from "@/db";
 import { COLLECTIONS, type LinkRow } from "@/db/schema";
@@ -9,16 +9,18 @@ import { MAX_LINK_BATCH } from "@/lib/server/userQuota";
 type FileLinkRequest = {
     file_to: string;
     file_from: string;
+    relationship?: string;
 };
 
+/** Creates Link */
 export async function POST(request: NextRequest) {
-    const { userId } = await auth();
+    const userId = await getAuthedUserId(request);
     if (!userId) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { links } = await request.json();
-    const linksArray: FileLinkRequest[] = links;
+    const body = await request.json().catch(() => ({}));
+    const linksArray: FileLinkRequest[] = body.links;
 
     if (!Array.isArray(linksArray)) {
         return NextResponse.json({ error: "Bad request", message: "links must be an array" }, { status: 400 });
@@ -42,6 +44,8 @@ export async function POST(request: NextRequest) {
             );
         }
 
+        if (file_from === file_to) continue;
+        
         const ownsTo = await isFileOwner(file_to, userId);
         const ownsFrom = await isFileOwner(file_from, userId);
         if (!ownsTo || !ownsFrom) {
@@ -58,21 +62,37 @@ export async function POST(request: NextRequest) {
                 LIMIT 1
                 RETURN l
         `);
-        const existingLink = await existingCursor.all();
+        const existingLink = await existingCursor.next();
 
-        if (existingLink.length > 0) {
+        if (existingLink) {
             continue;
         }
 
         const fromVertex = `${COLLECTIONS.ENTRIES}/${file_from}`;
         const toVertex = `${COLLECTIONS.ENTRIES}/${file_to}`;
 
+        // Check for if file_from is already linked to file_to (skip if it is)
+        const alreadyReachable = await db.query<LinkRow>(aql`  
+            For v IN 1..10 OUTBOUND ${toVertex} ${linksCol}
+                FILTER v._id == ${fromVertex} 
+                LIMIT 1 
+                RETURN 1
+        `);
+        const cycle = await alreadyReachable.next(); 
+        if (cycle) { 
+            continue;
+        }
+
+        // insert query
         await db.query(aql`
             INSERT {
                 _from: ${fromVertex},
                 _to: ${toVertex},
                 from_id: ${file_from},
-                to_id: ${file_to}
+                to_id: ${file_to},
+                owner_id: ${userId}, 
+                relationship: ${link.relationship || "RELATED_TO"},
+                createdAt: DATE_ISO8601(DATE_NOW())
             } INTO ${linksCol}
         `);
     }
@@ -85,7 +105,7 @@ export async function POST(request: NextRequest) {
 
 /** Remove membership links only — does not delete either entry. */
 export async function DELETE(request: NextRequest) {
-    const { userId } = await auth();
+    const userId = await getAuthedUserId(request);
     if (!userId) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -138,9 +158,13 @@ export async function DELETE(request: NextRequest) {
             );
         }
 
+        const fromVertex = `${COLLECTIONS.ENTRIES}/${file_from}`;
+        const toVertex = `${COLLECTIONS.ENTRIES}/${file_to}`;
+
+        // Delete the link
         await db.query(aql`
             FOR l IN ${linksCol}
-                FILTER l.to_id == ${file_to} AND l.from_id == ${file_from}
+                FILTER l._from == ${fromVertex} AND l._to == ${toVertex}
                 REMOVE l IN ${linksCol}
         `);
     }
