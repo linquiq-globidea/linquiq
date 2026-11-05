@@ -23,6 +23,12 @@ export async function ensureGraphIndexes() {
       fields: ["owner_id", "createdAt"],
     }); 
 
+    // don't run text through model every time
+    await entries.ensureIndex({ 
+      type: "persistent", 
+      fields: ["embedding"],
+    });
+
     // prevents duplicate edges
     await links.ensureIndex({ 
       type: "persistent", 
@@ -34,6 +40,7 @@ export async function ensureGraphIndexes() {
   } catch (err) { 
     console.error("Failed to create persistent indexes:", err);
   }
+
 }
 
 ensureGraphIndexes();

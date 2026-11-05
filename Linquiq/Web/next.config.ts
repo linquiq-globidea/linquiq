@@ -11,7 +11,7 @@ const securityHeaders = [
     value: [
       "default-src 'self'",
       "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.clerk.accounts.dev https://*.clerk.com https://challenges.cloudflare.com https://cdn.jsdelivr.net",
-      "connect-src 'self' https://*.clerk.accounts.dev https://*.clerk.com https://api.clerk.com https://*.amazonaws.com https://*.vercel.app wss://*.clerk.accounts.dev https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net",
+      "connect-src 'self' https://*.clerk.accounts.dev https://*.clerk.com https://api.clerk.com https://*.amazonaws.com https://*.vercel.app wss://*.clerk.accounts.dev https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net https://*.client.protect.clerk.com",
       "img-src 'self' data: blob: https:",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' data: https://fonts.gstatic.com",
@@ -27,7 +27,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["arangojs", "undici"],
+  serverExternalPackages: ["arangojs", "undici", "@huggingface/transformers"],
   async headers() {
     return [
       {

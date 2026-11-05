@@ -83,7 +83,8 @@ export const FilesList = () => {
     // base list: search results or all sorted files (null results while query is changing = show nothing, not stale rows)
     const baseFiles = useMemo(() => {
         if (!isSearchActive) return sortedFiles
-        if (searchResults === null) return []
+        if (!searchResults || !Array.isArray(searchResults)) return []
+        
         const fromSearch = searchResults.map((r) => r.file)
         return [...fromSearch].sort((a, b) => {
             const dateA = new Date(a.createdAt).getTime()
