@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
+import { getAuthedUserId } from "@/lib/server/getAuthedUserId";
 import { aql } from "arangojs";
 import { db } from "@/db";
 import { COLLECTIONS } from "@/db/schema";
@@ -14,7 +14,7 @@ export async function GET(
     request: NextRequest, 
     { params }: { params: Promise<{ file_id: string }> } 
 ) {
-    const { userId } = await auth();
+    const userId = await getAuthedUserId(request);
     
     if (!userId) {
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
@@ -41,7 +41,7 @@ export async function PATCH(
     request: NextRequest,
     { params }: { params: Promise<{ file_id: string }> }
 ) {
-    const { userId } = await auth();
+    const userId = await getAuthedUserId(request);
     if (!userId) {
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
@@ -78,7 +78,7 @@ export async function PATCH(
 }
 
 export async function DELETE(request : NextRequest, {params} : {params : Promise<{file_id : string}>}) {
-    const { userId } = await auth()
+    const userId = await getAuthedUserId(request);
     
     if(!userId){
         return NextResponse.json({"message" : "Unauthorized"}, {status : 401})
@@ -98,26 +98,13 @@ export async function DELETE(request : NextRequest, {params} : {params : Promise
 
     // Delete the file from bucket if it has a file_id
     if (file_bucket_id) {
-        const isDev = process.env.NODE_ENV === "development";
-        
-        if (isDev) {
-            try {
-                const fs = await import("fs/promises");
-                const path = await import("path");
-                const filePath = path.join(process.cwd(), "public", "uploads", file_bucket_id);
-                await fs.unlink(filePath);
-            } catch {
-                console.log("Local file missing or already deleted");
-            }
-        } else {
-            const command = new DeleteObjectsCommand({
-                Bucket: bucketName,
-                Delete: {
-                    Objects: [{ Key: `${userId}/${file_bucket_id}` }],
-                },
-            });
-            await s3Client.send(command);
-        }
+        const command = new DeleteObjectsCommand({
+            Bucket: bucketName,
+            Delete: {
+                Objects: [{ Key: `${userId}/${file_bucket_id}` }],
+            },
+        });
+        await s3Client.send(command);
     }
     
     return NextResponse.json({
