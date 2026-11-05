@@ -6,7 +6,7 @@ env.allowLocalModels = false;
 export class EmbeddingsPipeline{ 
 
     static task = "feature-extraction" as const;
-    static model = "Xenova/all-MiniLM-L6-v2";
+    static model = "Xenova/bge-small-en-v1.5";
     static instance: Promise<FeatureExtractionPipeline> | null = null;
 
     static async getInstance() {
@@ -20,10 +20,14 @@ export class EmbeddingsPipeline{
     }
 
     // Create vector array from text 
-    static async generateVector(text) { 
+    static async generateVector(text: string, isQuestion: boolean = false) { 
         try { 
             const embedder = await this.getInstance(); 
-            const output = await embedder(text, { pooling: 'mean', normalize: true });
+
+            // Check if query should use symmetric or asymmetric
+            const input = isQuestion ? `Represent this sentence for searching relevant passages: ${text}` : text;
+
+            const output = await embedder(input, { pooling: 'mean', normalize: true });
 
             return Array.from(output.data);
 
