@@ -29,19 +29,19 @@ export function useDebouncedFileSearch() {
                 if (isQueryAsymmetric(q)) { 
                     // GraphRAG 
                     useFileStore.getState().askQuestion(q);
-                    SetSearchResults([]);
                 } else { 
-                    // Standard Hybrid Search 
-                    useFileStore.setState({ searchLoading: true, qaAnswer: null }); 
-                    try { 
-                        const res = await fetch(`/api/files/search?q=${encodeURIComponent(q)}`);
-                        const { data } = await res.json(); 
-                        SetSearchResults(data);
-                    } catch { 
-                        SetSearchResults(null);
-                    } finally { 
-                        useFileStore.setState({ searchLoading: false });
-                    }
+                    useFileStore.setState({ qaAnswer: null, qaSources: [], qaStatus: null });
+                }
+
+                // Hybrid Search 
+                try { 
+                    const res = await fetch(`/api/files/search?q=${encodeURIComponent(q)}`);
+                    const { data } = await res.json(); 
+                    SetSearchResults(data);
+                } catch { 
+                    SetSearchResults(null);
+                } finally { 
+                    useFileStore.setState({ searchLoading: false });
                 }
                 
             }, 400);
