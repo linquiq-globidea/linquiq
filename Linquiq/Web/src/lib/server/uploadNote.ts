@@ -4,13 +4,11 @@
 import { randomUUID } from "crypto";
 import { clerkClient } from "@clerk/nextjs/server";
 import { aql } from "arangojs";
-
 import { db } from "@/db";
 import { COLLECTIONS } from "@/db/schema";
 import { getAuthedUserId } from "./getAuthedUserId";
 import { linkFiles } from "./linkFiles";
-import { clerkClient } from "@clerk/nextjs/server";
-import { randomUUID } from "crypto";
+
 
 export const uploadNote = async (
     title: string,
