@@ -269,7 +269,7 @@ export const useFileStore = create<FileManagerState>()((set, get) => ({
                 .map((src: any) => files.get(src.id))
                 .filter(Boolean) as File[];
                 
-            set({ qaSources: hydratedSources, qaStatus: "Generating answer locally..." });
+            set({ qaSources: hydratedSources, qaStatus: "Generating response..." });
 
             // Dispatches context to the worker
             llmWorker?.postMessage({ 

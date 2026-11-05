@@ -25,6 +25,10 @@ export const FilesList = () => {
     const searchQuery = useFileStore((state)=>state.searchQuery)
     const searchResults = useFileStore((state)=>state.searchResults)
     const searchLoading = useFileStore((state)=>state.searchLoading)
+    const qaAnswer = useFileStore((state) => state.qaAnswer);
+    const qaStatus = useFileStore((state) => state.qaStatus);
+    const qaSources = useFileStore((state) => state.qaSources);
+    const initLlmWorker = useFileStore((state) => state.initLlmWorker);
     const actionLoading = useFileStore((state)=>state.actionLoading)
     const actionLabel = useFileStore((state)=>state.actionLabel)
     const SetPreviewedFile = useFileStore((state) => state.SetPreviewedFile)
@@ -49,6 +53,10 @@ export const FilesList = () => {
     useEffect(() => {
         setSearchSummaryExpanded(false)
     }, [searchQuery, searchResults])
+
+    useEffect(() => {
+    initLlmWorker();
+    }, [])
 
     useEffect(()=>{
         const getFiles = async () => {
@@ -208,6 +216,41 @@ export const FilesList = () => {
             {isSearchActive && searchResults && searchResults.length === 0 && !searchLoading && (
                 <div className="filelist-search-meta" style={{ padding: "0.25rem 0" }}>
                     No matches for &quot;{searchQuery.trim()}&quot;.
+                </div>
+            )}
+
+            {/* graphRAG qa callout */}
+            { (qaAnswer || qaStatus) && (
+                <div style={{
+                    padding: "1rem", 
+                    marginBottom: "1rem", 
+                    borderRadius: "var(--border-rad)", 
+                    backgroundColor: "rgba(255,255,255,0.05)",
+                    border: "1px solid rgba(255,255,255,0.1)"
+                }}>
+                    <h3 style={{ fontSize: "0.85rem", opacity: 0.7, margin: "0 0 0.5rem 0" }}></h3>
+                    {qaStatus && <div style={{ fontSize: "0.85rem", color: "var(--bundle-color-2)" }}>{qaStatus}</div>}
+                    {qaAnswer && (
+                        <div style={{ fontSize: "0.95rem", lineHeight: 1.5, whiteSpace: "pre-wrap" }}>
+                            {qaAnswer}
+                        </div>
+                    )}
+                    {qaSources.length > 0 && (
+                        <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                            <span style={{ fontSize: "0.75rem", opacity: 0.6 }}>Sources:</span>
+                            {qaSources.map((src, i) => (
+                                <button 
+                                    key={src.id} 
+                                    onClick={() => { SetPreviewedFile(src); SetLayoutState(1); }}
+                                    style={{
+                                        background: "transparent", border: "none", color: "var(--bundle-color-2)", 
+                                        cursor: "pointer", fontSize: "0.75rem", textDecoration: "underline"
+                                    }}>
+                                    [{i + 1}] {getDisplayFileName(src.name, src.type)}
+                                </button>
+                            ))}
+                        </div>
+                    )}
                 </div>
             )}
 
