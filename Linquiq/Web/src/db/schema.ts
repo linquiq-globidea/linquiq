@@ -3,6 +3,11 @@ export const COLLECTIONS = {
   LINKS: "links",
 } as const;
 
+export type EdgeRelationship = 
+  | "CONTAINS" 
+  | "TRANSCRIPT_OF" 
+  | "RELATED_TO";
+
 export interface EntryRow {
   _key?: string;
   _id?: string;
@@ -16,7 +21,9 @@ export interface EntryRow {
   creator_email: string;
   description?: string | null;
   created_at?: string;
-  createdAt?: string; // For compatibility with older code that uses camelCase (I think the UI?)
+  createdAt?: string;       
+  embedding?: number[] | null; 
+  tags?: string[];              
 }
 
 export interface EntryInsert {
@@ -30,16 +37,21 @@ export interface EntryInsert {
   creator_email: string;
   description?: string | null;
   created_at?: string;
+  createdAt?: string; 
+  embedding?:  number[] | null;
+  tags?: string[];
 }
 
 export interface LinkRow {
   _key?: string;
   _id?: string;
   _rev?: string;
-  _from: string; // "entries/<from_id>"
-  _to: string;   // "entries/<to_id>"
+  _from: string;      
+  _to: string;        
   from_id: string;
   to_id: string;
+  owner_id: string; 
+  relationship?: EdgeRelationship;
 }
 
 export interface LinkInsert {
@@ -48,9 +60,10 @@ export interface LinkInsert {
   _to?: string;
   from_id: string;
   to_id: string;
+  owner_id: string; 
+  relationship?: EdgeRelationship;
 }
 
-// Preserves compatibility with `typeof entryTable.$inferSelect` across components
 export const entryTable = {
   $inferSelect: {} as EntryRow,
   $inferInsert: {} as EntryInsert,

@@ -11,19 +11,17 @@ export interface JoinedLinkResult {
 
 export const getLinks = async (file_id: string): Promise<JoinedLinkResult[]> => {
   const linksCol = db.collection(COLLECTIONS.LINKS);
-  const entriesCol = db.collection(COLLECTIONS.ENTRIES);
+  const startVertex = `${COLLECTIONS.ENTRIES}/${file_id}`;
 
   const cursor = await db.query<JoinedLinkResult>(aql`
-    FOR l IN ${linksCol}
-      FILTER l.from_id == ${file_id}
-      FOR e IN ${entriesCol}
-        FILTER e.id == l.to_id
-        RETURN {
-          links: l,
-          entries: e,
-          linkTable: l,
-          entryTable: e
-        }
+    FOR v, e IN 1..1 OUTBOUND ${startVertex} ${linksCol}
+      FILTER v != null
+      RETURN {
+        links: e,
+        entries: v,
+        linkTable: e,
+        entryTable: v
+      }
   `);
 
   return await cursor.all();

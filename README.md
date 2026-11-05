@@ -40,7 +40,6 @@ npx expo start
 - The mobile app talks to the Web API via `API_BASE` in `MobileApp/api/client.ts` 
 - Default production base: `https://linquiq.com` (no trailing slash) 
 ## Structure
-
 `Linquiq/MobileApp/`: - Expo React Native Client (Offline-first SQLite & Sync)
 - `api/`: network request clients
 - `components/`: mobile UI components
@@ -71,3 +70,4 @@ npx expo start
 - Request peer review (if required) before merging.
 - Squash merge or rebase to keep main linear (unless told otherwise).
 - Comments should be descriptive and explain purpose and context.
+- Error code should have an error message or console log that describes where/how a process went wrong.

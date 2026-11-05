@@ -491,7 +491,6 @@ const handleSaveOcrNote = async () => {
                     fontSize: "0.95rem", 
                     color: "var(--foreground)",
                 }}> 
-                    Voice Memo
                 </div>
                 
             </div>
