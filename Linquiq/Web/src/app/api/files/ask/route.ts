@@ -13,6 +13,7 @@ export async function POST(request: NextRequest) {
     const { question } = await request.json(); 
     if (!question) return NextResponse.json({ error: "Missing question" }, { status: 400 });
 
+    // Embeds vector after determining if asymmetric
     const isQuestion = isQueryAsymmetric(question); 
     const queryVector = await EmbeddingsPipeline.generateVector(question, isQuestion); 
 
@@ -21,13 +22,14 @@ export async function POST(request: NextRequest) {
     const entriesCol = db.collection(COLLECTIONS.ENTRIES);
     const linksCol = db.collection(COLLECTIONS.LINKS);
 
+    // Obtains nodes and 1-hop connections with cosine similarity > 0.60, sorted by score, limit 4
     const cursor = await db.query(aql` 
         FOR e IN ${entriesCol}
             FILTER e.owner_id == ${userId}
             LET embedVec = IS_ARRAY(e.embedding) ? e.embedding : ${new Array(384).fill(0)}
             LET score = COSINE_SIMILARITY(embedVec, ${queryVector})
             
-            FILTER score > 0.35
+            FILTER score > 0.60
             SORT score DESC
             LIMIT 4
 
@@ -55,7 +57,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ contextBlock: null, sources: [] }, { status: 200 });
     } 
 
-    // turn retrievedDocs into context block for RAG 
+    // Turns retrievedDocs into context block for RAG 
     const contextBlock = retrievedDocs.map((doc, idx) => {  
 
         let block = `[Source ${idx + 1}: ${doc.name} (Type: ${doc.type})]\nContent: ${doc.text || "None"}\n`;
