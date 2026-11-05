@@ -1,4 +1,4 @@
-import { pipeline, env, TextGenerationPipeline } from '@huggingface/transformers';
+import { pipeline, env, TextGenerationPipeline, TextStreamer } from '@huggingface/transformers';
 
 env.allowLocalModels = false;
 
@@ -39,13 +39,13 @@ self.addEventListener('message', async (e) => {
                 { role: "user", content: userPrompt }
             ];
 
-            const streamer = new (class {
-                put(chunk: any) {
-                    // Send text chunks as they generate
-                    self.postMessage({ status: 'chunk', text: chunk });
+            const streamer = new TextStreamer(generator.tokenizer, { 
+                skip_prompt: true,
+                skip_special_tokens: true, 
+                callback_function: (text: string) => { 
+                    self.postMessage({ status: `chunk`, text});
                 }
-                end() {}
-            })();
+            });
 
             self.postMessage({ status: 'generating' });
 
