@@ -47,6 +47,12 @@ interface FileManagerState {
     actionLoading: boolean,
     actionLabel: string,
     SetActionLoading: (loading: boolean, label?: string) => void,
+    qaAnswer: string | null,
+    qaSources: File[],
+    qaStatus: string | null,
+    llmWorkerReady: boolean,
+    initLlmWorker: () => void,
+    askQuestion: (query: string) => Promise<void>,
 }
 
 type UploadJob = {
@@ -139,6 +145,10 @@ const convertHeicToJpeg = async (file: globalThis.File): Promise<UploadJob> => {
     };
 };
 
+
+//Variable is global to the module so that it persists across re-renders of the Zustand store
+let llmWorker: Worker | null = null;
+
 export const useFileStore = create<FileManagerState>()((set, get) => ({
     layoutState: 0,
     SetLayoutState: (layoutNum) => set(() => ({ layoutState: layoutNum })),
@@ -162,7 +172,6 @@ export const useFileStore = create<FileManagerState>()((set, get) => ({
         });
     },
     
-
     loading: false,
     SetLoading: (loading) => set({ loading }),
 
@@ -190,13 +199,10 @@ export const useFileStore = create<FileManagerState>()((set, get) => ({
     },
     ClearSelection: () => set({ selectedFiles: new Set() }),
 
-
     previewedFile : undefined,
     SetPreviewedFile : ( file ) => {
         set({previewedFile : file})
     },
-
-
 
     error: null,
     SetError: (error) => set({ error }),
@@ -209,6 +215,74 @@ export const useFileStore = create<FileManagerState>()((set, get) => ({
     actionLoading: false,
     actionLabel: "",
     SetActionLoading: (loading, label = "") => set({ actionLoading: loading, actionLabel: label }),
+
+    qaAnswer: null,
+    qaSources: [],
+    qaStatus: null,
+    llmWorkerReady: false,
+
+    initLlmWorker: () => {
+        if (llmWorker) return;
+        if (typeof window === 'undefined') return;
+
+        llmWorker = new Worker(new URL('@/lib/client/llm.worker.ts', import.meta.url), { type: 'module' });
+        
+        llmWorker.onmessage = (e) => {
+            const { status, message, text, error } = e.data;
+            if (status === 'init' || status === 'progress') set({ qaStatus: message || 'Loading model...' });
+            if (status === 'ready') set({ llmWorkerReady: true, qaStatus: null });
+            if (status === 'chunk') set((state) => ({ qaAnswer: (state.qaAnswer || "") + text }));
+            if (status === 'complete') set({ qaStatus: null });
+            if (status === 'error') set({ qaStatus: `Error: ${error}` });
+        };
+        
+        llmWorker.postMessage({ type: 'load' });
+    },
+
+    askQuestion: async (query: string) => {
+        const { files, initLlmWorker, llmWorkerReady } = get();
+        
+        if (!llmWorkerReady) {
+            initLlmWorker();
+        }
+
+        set({ qaAnswer: "", qaSources: [], qaStatus: "Retrieving connected context..." });
+
+        try {
+            // Fetches graph context
+            const res = await fetch('/api/files/ask', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ question: query })
+            });
+            
+            if (!res.ok) throw new Error("Failed retrieval");
+            
+            const { contextBlock, sources } = await res.json();
+
+            if (!contextBlock) {
+                set({ qaAnswer: "No relevant files or connections found.", qaStatus: null });
+                return;
+            }
+
+            const hydratedSources = sources
+                .map((src: { id: string }) => files.get(src.id))
+                .filter(Boolean) as File[];
+                
+            set({ qaSources: hydratedSources, qaStatus: "Generating response..." });
+
+            // Dispatches context to the worker
+            llmWorker?.postMessage({ 
+                type: 'generate', 
+                context: contextBlock, 
+                question: query 
+            });
+
+        } catch (error) {
+            logSafeError("askQuestion failed", error);
+            set({ qaAnswer: "Error processing request.", qaStatus: null });
+        }
+    },
 
     uploadFiles: async (files, onProgress = null) => {
         const { SetLoading, SetError, UpdateFiles } = get();
@@ -267,26 +341,25 @@ export const useFileStore = create<FileManagerState>()((set, get) => ({
                             }
                             
                             const fileVerResponse = await fetch("/api/files/verify", {
-                                                    method: "POST",
-                                                    credentials: "include",
-                                                    headers: {
-                                                        "Content-Type": "application/json",
-                                                    },
-                                                    body: JSON.stringify({
-                                                        keys: [keys[index]],
-                                                        fileNames: [uploadJob.storedName],
-                                                    }),
-                                                })
+                                method: "POST",
+                                credentials: "include",
+                                headers: {
+                                    "Content-Type": "application/json",
+                                },
+                                body: JSON.stringify({
+                                    keys: [keys[index]],
+                                    fileNames: [uploadJob.storedName],
+                                }),
+                            })
 
                             if (!fileVerResponse.ok) {
                                 const errorData = await fileVerResponse.json();
-                                
                                 throw new Error("Failed to verify files", errorData);
                             }
 
                             const { data, message} = await fileVerResponse.json();
 
-                             // Set success message based on response
+                            // Set success message based on response
                             if (message.includes("All files")) {
                                 SetError("✅ All files uploaded successfully!");
                             } else {
@@ -295,8 +368,7 @@ export const useFileStore = create<FileManagerState>()((set, get) => ({
                             
                             // Update the store with the new files
                             UpdateFiles(data);
-                                            
-                            resolve()
+                            resolve();
                         } else {
                             reject(new Error(`Failed to upload ${uploadJob.displayName}`));
                         }
@@ -319,13 +391,6 @@ export const useFileStore = create<FileManagerState>()((set, get) => ({
 
             // Wait for all uploads to complete
             await Promise.all(uploadPromises);
-
-            // Verify files with the database
-            
-
-            
-            
-           
 
         } catch (error) {
             logSafeError("upload", error);
