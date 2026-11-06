@@ -16,8 +16,6 @@ self.addEventListener('message', async (e) => {
              * 4-bit quantization to fit in typical browser memory
             */ 
 
-            let generator: TextGenerationPipeline | null = null;
-
             if(!process.env.CI) { 
                 generator = await pipeline('text-generation', 'HuggingFaceTB/SmolLM2-1.7B-Instruct', {
                     dtype: 'q4',
