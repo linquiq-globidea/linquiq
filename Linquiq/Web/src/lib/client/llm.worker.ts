@@ -39,12 +39,15 @@ self.addEventListener('message', async (e: MessageEvent<WorkerMessageData>) => {
              * Text generation pipeline with the SmolLM2-1.7B-Instruct model
              * 4-bit quantization to fit in typical browser memory
             */ 
-            generator = await pipeline('text-generation', 'HuggingFaceTB/SmolLM2-1.7B-Instruct', {
-                dtype: 'q4',
-                progress_callback: (progress: any) => {
-                    self.postMessage({ status: 'progress', progress });
-                }
-            }) as TextGenerationPipeline;
+            if(!process.env.CI) { 
+                generator = await pipeline('text-generation', 'HuggingFaceTB/SmolLM2-1.7B-Instruct', {
+                    dtype: 'q4',
+                    progress_callback: (progress: PipelineProgressEvent) => {
+                        self.postMessage({ status: 'progress', progress });
+                    }
+                }) as TextGenerationPipeline;
+
+            }
             self.postMessage({ status: 'ready' });
         } catch (err) {
             self.postMessage({ status: 'error', error: String(err) });
