@@ -39,17 +39,24 @@ export async function GET(
 
                 LET eVec = IS_ARRAY(e.embedding) ? e.embedding : null
                 FILTER eVec != null
-                LET score = COSINE_SIMILARITY(eVec, targetVec)
+                LET score = COSINE_SIMILARITY(eVec, targetVec) 
+
+                // Calculates recency bias
+                LET eCreatedAt = e.createdAt != null ? e.createdAt : e.created_at
+                LET ageMinutes = eCreatedAt != null ? (nowMs - DATE_TIMESTAMP(eCreatedAt)) / 60000 : 9999 
+
+                LET recencyBias = ageMinutes <= 30 ? 1.25 : 1.0 
+                LET finalScore = score * recencyMultiplier
                 
-                FILTER score > 0.55
-                SORT score DESC
+                FILTER finalScore > 0.50
+                SORT finalScore DESC
                 LIMIT 5
 
                 RETURN {
                     id: e.id,
                     name: e.name,
                     type: e.type,
-                    score: score
+                    score: finalScore
                 }
         `);
 
