@@ -43,10 +43,10 @@ export async function GET(
 
                 // Calculates recency bias
                 LET eCreatedAt = e.createdAt != null ? e.createdAt : e.created_at
-                LET ageMinutes = eCreatedAt != null ? (nowMs - DATE_TIMESTAMP(eCreatedAt)) / 60000 : 9999 
+                LET ageMinutes = eCreatedAt != null ? (DATE_NOW() - DATE_TIMESTAMP(eCreatedAt)) / 60000 : 9999 
 
                 LET recencyBias = ageMinutes <= 30 ? 1.25 : 1.0 
-                LET finalScore = score * recencyMultiplier
+                LET finalScore = score * recencyBias
                 
                 FILTER finalScore > 0.50
                 SORT finalScore DESC
