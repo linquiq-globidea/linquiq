@@ -4,7 +4,31 @@ env.allowLocalModels = false;
 
 let generator: TextGenerationPipeline | null = null;
 
-self.addEventListener('message', async (e) => {
+interface WorkerMessageData {
+    type: 'load' | 'generate';
+    context?: string;
+    question?: string;
+}
+
+interface PipelineProgressEvent {
+    status: string;
+    name?: string;
+    file?: string;
+    progress?: number;
+    loaded?: number;
+    total?: number;
+}
+
+interface GeneratedMessage {
+    role: string;
+    content: string;
+}
+
+interface PipelineOutput {
+    generated_text: GeneratedMessage[];
+}
+
+self.addEventListener('message', async (e: MessageEvent<WorkerMessageData>) => {
     const { type, context, question } = e.data;
 
     if (type === 'load') {
@@ -15,16 +39,12 @@ self.addEventListener('message', async (e) => {
              * Text generation pipeline with the SmolLM2-1.7B-Instruct model
              * 4-bit quantization to fit in typical browser memory
             */ 
-            if(!process.env.CI) { 
-                generator = await pipeline('text-generation', 'HuggingFaceTB/SmolLM2-1.7B-Instruct', {
-                    dtype: 'q4',
-                    progress_callback: (progress: any) => {
-                        self.postMessage({ status: 'progress', progress });
-                    }
-                }) as TextGenerationPipeline;
-
-            }
-
+            generator = await pipeline('text-generation', 'HuggingFaceTB/SmolLM2-1.7B-Instruct', {
+                dtype: 'q4',
+                progress_callback: (progress: any) => {
+                    self.postMessage({ status: 'progress', progress });
+                }
+            }) as TextGenerationPipeline;
             self.postMessage({ status: 'ready' });
         } catch (err) {
             self.postMessage({ status: 'error', error: String(err) });
@@ -55,10 +75,13 @@ self.addEventListener('message', async (e) => {
             const output = await generator(messages, {
                 max_new_tokens: 200,
                 temperature: 0.1,
-                streamer: streamer as any
+                streamer
             });
 
-            const finalText = Array.isArray(output) ? (output[0] as any).generated_text.at(-1).content : "";
+            const results = output as PipelineOutput | PipelineOutput[];
+            const firstResult = Array.isArray(results) ? results[0] : results;
+            const finalText = firstResult?.generated_text?.at(-1)?.content ?? "";
+            
             self.postMessage({ status: 'complete', text: finalText });
             
         } catch (err) {

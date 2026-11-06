@@ -266,7 +266,7 @@ export const useFileStore = create<FileManagerState>()((set, get) => ({
             }
 
             const hydratedSources = sources
-                .map((src: any) => files.get(src.id))
+                .map((src: { id: string }) => files.get(src.id))
                 .filter(Boolean) as File[];
                 
             set({ qaSources: hydratedSources, qaStatus: "Generating response..." });
