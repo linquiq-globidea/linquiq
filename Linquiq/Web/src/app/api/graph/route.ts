@@ -4,6 +4,23 @@ import { aql } from "arangojs";
 import { db } from "@/db";
 import { COLLECTIONS } from "@/db/schema";
 
+interface GraphNodeItem {
+  id: string;
+  name: string;
+  type: string;
+  description: string | null;
+  file_id: string | null;
+  createdAt: string;
+  creator_email: string;
+}
+
+interface RawEdgeItem {
+  id: string;
+  from: string;
+  to: string;
+  relationship: string;
+}
+
 export async function GET(request: NextRequest) {
   const userId = await getAuthedUserId(request);
   if (!userId) {
@@ -125,7 +142,7 @@ export async function GET(request: NextRequest) {
     }
 
     // 3. Full Graph Visualization Query
-    const nodesCursor = await db.query(aql`
+    const nodesCursor = await db.query<GraphNodeItem>(aql`
         FOR e IN ${entriesCol}
           FILTER e.owner_id == ${userId}
           RETURN {
@@ -138,17 +155,17 @@ export async function GET(request: NextRequest) {
             creator_email: e.creator_email
           }
     `);
-    const nodes = await nodesCursor.all();
+    const nodes: GraphNodeItem[] = await nodesCursor.all();
 
     if (nodes.length === 0) {
-        return NextResponse.json({ data: { nodes: [], links: [] } }, { status: 200 });
+      return NextResponse.json({ data: { nodes: [], links: [] } }, { status: 200 });
     }
-  
+
     // Every node in entries has an _id equal to "entries/" + node.id
-    const userVertexIds = nodes.map((n: any) => `entries/${n.id}`);
+    const userVertexIds = nodes.map((n: GraphNodeItem) => `entries/${n.id}`);
 
     // Query links connecting any two of the user's nodes
-    const edgesCursor = await db.query(aql`
+    const edgesCursor = await db.query<RawEdgeItem>(aql`
         FOR l IN ${linksCol}
           FILTER (l._from IN ${userVertexIds} AND l._to IN ${userVertexIds})
               OR (l.owner_id == ${userId})
@@ -159,18 +176,23 @@ export async function GET(request: NextRequest) {
             relationship: l.relationship || "CONTAINS"
         }
     `);
-    const rawLinks = await edgesCursor.all();
+    const rawLinks: RawEdgeItem[] = await edgesCursor.all();
 
     // Map _from and _to to bare UUID strings matching node.id
-    const links = rawLinks.map((l: any) => ({
-        id: l.id,
-        source: String(l.from).replace("entries/", ""),
-        target: String(l.to).replace("entries/", ""),
-        relationship: l.relationship,
+    const links = rawLinks.map((l: RawEdgeItem) => ({
+      id: l.id,
+      source: String(l.from).replace("entries/", ""),
+      target: String(l.to).replace("entries/", ""),
+      relationship: l.relationship,
     }));
 
     return NextResponse.json({ data: { nodes, links } }, { status: 200 });
-    } catch (error) {
+  } catch (error) {
+    console.error("GET /api/graph error:", error);
+    return NextResponse.json(
+      { message: "Graph query failed", error: String(error) },
+      { status: 500 }
+    );
   }
 }
 
@@ -230,20 +252,20 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-    const userId = await getAuthedUserId(request);
-    if (!userId) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-  
-    const { edge_id } = await request.json();
-    const linksCol = db.collection(COLLECTIONS.LINKS);
-  
-    await db.query(aql`
-      FOR l IN ${linksCol}
-        FILTER l._key == ${edge_id} OR l.id == ${edge_id}
-        LET fromDoc = DOCUMENT(l._from)
-        LET toDoc = DOCUMENT(l._to)
-        FILTER l.owner_id == ${userId} OR fromDoc.owner_id == ${userId} OR toDoc.owner_id == ${userId}
-        REMOVE l IN ${linksCol}
-    `);
-  
-    return NextResponse.json({ okay: true }, { status: 200 });
+  const userId = await getAuthedUserId(request);
+  if (!userId) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+
+  const { edge_id } = await request.json();
+  const linksCol = db.collection(COLLECTIONS.LINKS);
+
+  await db.query(aql`
+    FOR l IN ${linksCol}
+      FILTER l._key == ${edge_id} OR l.id == ${edge_id}
+      LET fromDoc = DOCUMENT(l._from)
+      LET toDoc = DOCUMENT(l._to)
+      FILTER l.owner_id == ${userId} OR fromDoc.owner_id == ${userId} OR toDoc.owner_id == ${userId}
+      REMOVE l IN ${linksCol}
+  `);
+
+  return NextResponse.json({ okay: true }, { status: 200 });
 }

@@ -5,44 +5,68 @@ import dynamic from "next/dynamic";
 import { getFileType } from "@/lib/client/getFileType";
 import { useFileStore, type File } from "../State Manager/appManager";
 
-// AQL Cluster summary management and observation
 type ClusterSummary = {
-    clusterId: string;
-    centroidName: string;
-    clusterType: string;
-    createdAt: string;
-    memberCount: number;
-    memberIds: string[];
-    typeBreakdown: { type: string; count: number }[];
-  };
-  
-  type ClusterDataResponse = {
-    clusters: ClusterSummary[];
-    unlinkedCount: number;
-    unlinkedMembers: { id: string; name: string; type: string }[];
-  };
+  clusterId: string;
+  centroidName: string;
+  clusterType: string;
+  createdAt: string;
+  memberCount: number;
+  memberIds: string[];
+  typeBreakdown: { type: string; count: number }[];
+};
 
-// ForceGraph2D requires dynamic import without SSR
-const ForceGraph2D = dynamic(() => import("react-force-graph-2d"), {ssr: false,}) as any;
+type ClusterDataResponse = {
+  clusters: ClusterSummary[];
+  unlinkedCount: number;
+  unlinkedMembers: { id: string; name: string; type: string }[];
+};
 
-type GraphNode = {
+export type GraphNode = {
   id: string;
   name: string;
   type: string;
-  description?: string;
-  file_id?: string;
+  description?: string | null;
+  file_id?: string | null;
   createdAt: string;
   creator_email: string;
   x?: number;
   y?: number;
+  vx?: number;
+  vy?: number;
 };
 
-type GraphLink = {
+export type GraphLink = {
   id: string;
   source: string | GraphNode;
   target: string | GraphNode;
   relationship: string;
 };
+
+interface ForceGraphMethodsRef {
+  centerAt: (x?: number, y?: number, durationMs?: number) => void;
+  zoom: (factor?: number, durationMs?: number) => void;
+}
+
+type ForceGraphProps = {
+  ref?: React.RefObject<ForceGraphMethodsRef | null>;
+  graphData: { nodes: GraphNode[]; links: GraphLink[] };
+  nodeLabel?: (node: GraphNode) => string;
+  nodeColor?: (node: GraphNode) => string;
+  nodeRelSize?: number;
+  nodeCanvasObjectMode?: "replace" | "before" | "after" | ((node: GraphNode) => "replace" | "before" | "after");
+  nodeCanvasObject?: (node: GraphNode, ctx: CanvasRenderingContext2D, globalScale: number) => void;
+  linkColor?: (link: GraphLink) => string;
+  linkWidth?: (link: GraphLink) => number;
+  onNodeClick?: (node: GraphNode) => void;
+  onNodeRightClick?: (node: GraphNode) => void;
+  onLinkRightClick?: (link: GraphLink) => void;
+  onNodeHover?: (node: GraphNode | null) => void;
+  cooldownTicks?: number;
+};
+
+const ForceGraph2D = dynamic(() => import("react-force-graph-2d"), {
+  ssr: false,
+}) as React.ComponentType<ForceGraphProps>;
 
 const COLOR_MAP: Record<string, string> = {
   Linq: "#d7827e",
@@ -53,8 +77,12 @@ const COLOR_MAP: Record<string, string> = {
   Unknown: "#9ca3af",
 };
 
+function getEndpointId(endpoint: string | GraphNode): string {
+  return typeof endpoint === "object" && endpoint !== null ? endpoint.id : endpoint;
+}
+
 export const GraphCanvas = () => {
-  const fgRef = useRef<any>(null);
+  const fgRef = useRef<ForceGraphMethodsRef | null>(null);
   const hoverTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const [graphData, setGraphData] = useState<{ nodes: GraphNode[]; links: GraphLink[] }>({
@@ -70,45 +98,29 @@ export const GraphCanvas = () => {
     hop2: Set<string>;
   }>({ hop1: new Set(), hop2: new Set() });
 
-    // State and fetch logic for clusters
-    const [clustersData, setClustersData] = useState<ClusterDataResponse | null>(null);
-    const [showClusterPanel, setShowClusterPanel] = useState(false);
-    const [activeClusterId, setActiveClusterId] = useState<string | null>(null);
-  
-    const loadClusters = useCallback(async () => {
-        try {
-          const res = await fetch("/api/graph?clusters=true");
-          const json = await res.json();
-          if (json.data) {
-            setClustersData({
-              clusters: Array.isArray(json.data.clusters) ? json.data.clusters : [],
-              unlinkedCount: Number(json.data.unlinkedCount ?? 0),
-              unlinkedMembers: Array.isArray(json.data.unlinkedMembers) ? json.data.unlinkedMembers : [],
-            });
-          }
-        } catch (err) {
-          console.error("Failed to load graph clusters:", err);
-        }
-    }, []);
-
-    // Cluster navigation handler
-    const handleFocusCluster = (cluster: ClusterSummary) => {
-        setActiveClusterId(cluster.clusterId);
-        const centroidNode = graphData.nodes.find((n) => n.id === cluster.clusterId);
-      
-        if (centroidNode && fgRef.current) {
-          // Zoom in and center on the cluster's centroid
-          fgRef.current.centerAt(centroidNode.x, centroidNode.y, 800);
-          fgRef.current.zoom(2.2, 800);
-          setFocusedNode(centroidNode);
-          setActiveNeighbors(computeHops(centroidNode));
-        }
-    };
+  const [clustersData, setClustersData] = useState<ClusterDataResponse | null>(null);
+  const [showClusterPanel, setShowClusterPanel] = useState(false);
+  const [activeClusterId, setActiveClusterId] = useState<string | null>(null);
 
   const SetPreviewedFile = useFileStore((state) => state.SetPreviewedFile);
   const SetLayoutState = useFileStore((state) => state.SetLayoutState);
 
-  // Fetch full graph
+  const loadClusters = useCallback(async () => {
+    try {
+      const res = await fetch("/api/graph?clusters=true");
+      const json = await res.json();
+      if (json.data) {
+        setClustersData({
+          clusters: Array.isArray(json.data.clusters) ? json.data.clusters : [],
+          unlinkedCount: Number(json.data.unlinkedCount ?? 0),
+          unlinkedMembers: Array.isArray(json.data.unlinkedMembers) ? json.data.unlinkedMembers : [],
+        });
+      }
+    } catch (err) {
+      console.error("Failed to load graph clusters:", err);
+    }
+  }, []);
+
   const loadGraph = useCallback(async () => {
     try {
       const res = await fetch("/api/graph");
@@ -126,7 +138,6 @@ export const GraphCanvas = () => {
     loadClusters();
   }, [loadGraph, loadClusters]);
 
-  // Ability to filter nodes & links based on media type
   const filteredData = useMemo(() => {
     const visibleNodes = graphData.nodes.filter((n) =>
       selectedTypes.has(getFileType(n.type))
@@ -134,31 +145,28 @@ export const GraphCanvas = () => {
     const visibleNodeIds = new Set(visibleNodes.map((n) => n.id));
 
     const visibleLinks = graphData.links.filter((l) => {
-      const s = typeof l.source === "object" ? (l.source as any).id : l.source;
-      const t = typeof l.target === "object" ? (l.target as any).id : l.target;
+      const s = getEndpointId(l.source);
+      const t = getEndpointId(l.target);
       return visibleNodeIds.has(s) && visibleNodeIds.has(t);
     });
 
     return { nodes: visibleNodes, links: visibleLinks };
   }, [graphData, selectedTypes]);
 
-  // Traversal. Calculates 1-hop and 2-hop neighbor IDs
   const computeHops = (node: GraphNode) => {
     const hop1 = new Set<string>();
     const hop2 = new Set<string>();
 
-    // 1-hop
     filteredData.links.forEach((link) => {
-      const s = typeof link.source === "object" ? (link.source as any).id : link.source;
-      const t = typeof link.target === "object" ? (link.target as any).id : link.target;
+      const s = getEndpointId(link.source);
+      const t = getEndpointId(link.target);
       if (s === node.id) hop1.add(t);
       if (t === node.id) hop1.add(s);
     });
 
-    // 2-hop
     filteredData.links.forEach((link) => {
-      const s = typeof link.source === "object" ? (link.source as any).id : link.source;
-      const t = typeof link.target === "object" ? (link.target as any).id : link.target;
+      const s = getEndpointId(link.source);
+      const t = getEndpointId(link.target);
       if (hop1.has(s) && t !== node.id && !hop1.has(t)) hop2.add(t);
       if (hop1.has(t) && s !== node.id && !hop1.has(s)) hop2.add(s);
     });
@@ -166,7 +174,7 @@ export const GraphCanvas = () => {
     return { hop1, hop2 };
   };
 
-  const handleNodeClick = (node: any) => {
+  const handleNodeClick = (node: GraphNode) => {
     if (focusedNode?.id === node.id) {
       setFocusedNode(null);
       setActiveNeighbors({ hop1: new Set(), hop2: new Set() });
@@ -175,13 +183,23 @@ export const GraphCanvas = () => {
     setFocusedNode(node);
     setActiveNeighbors(computeHops(node));
 
-    // By default, center and zoom camera on selected node
     fgRef.current?.centerAt(node.x, node.y, 800);
     fgRef.current?.zoom(2.5, 800);
   };
 
-  // Hover for 1-second over node for note details
-  const handleNodeHover = (node: any) => {
+  const handleFocusCluster = (cluster: ClusterSummary) => {
+    setActiveClusterId(cluster.clusterId);
+    const centroidNode = graphData.nodes.find((n) => n.id === cluster.clusterId);
+
+    if (centroidNode && fgRef.current) {
+      fgRef.current.centerAt(centroidNode.x, centroidNode.y, 800);
+      fgRef.current.zoom(2.2, 800);
+      setFocusedNode(centroidNode);
+      setActiveNeighbors(computeHops(centroidNode));
+    }
+  };
+
+  const handleNodeHover = (node: GraphNode | null) => {
     if (hoverTimerRef.current) {
       clearTimeout(hoverTimerRef.current);
       hoverTimerRef.current = null;
@@ -189,7 +207,6 @@ export const GraphCanvas = () => {
 
     if (node) {
       hoverTimerRef.current = setTimeout(() => {
-        // Open the preview peek bar in the dashboard
         SetPreviewedFile({
           id: node.id,
           creator_id: "",
@@ -201,11 +218,10 @@ export const GraphCanvas = () => {
           creator_email: node.creator_email,
         } as File);
         SetLayoutState(1);
-      }, 1000); // 1-second threshold
+      }, 1000);
     }
   };
 
-  // Node editing handler
   const handleRenameNode = async (node: GraphNode) => {
     const newName = window.prompt("Rename Node:", node.name);
     if (!newName || newName === node.name) return;
@@ -218,7 +234,6 @@ export const GraphCanvas = () => {
     loadGraph();
   };
 
-  // Edge removal handler
   const handleDeleteEdge = async (link: GraphLink) => {
     if (!window.confirm("Remove this link edge?")) return;
     await fetch("/api/graph", {
@@ -242,7 +257,7 @@ export const GraphCanvas = () => {
           gap: "0.5rem",
           background: "rgba(42, 46, 62, 0.85)",
           padding: "0.5rem 0.75rem",
-          borderRadius: "8px",  
+          borderRadius: "8px",
           backdropFilter: "blur(6px)",
         }}
       >
@@ -275,7 +290,7 @@ export const GraphCanvas = () => {
       </div>
 
       {/* Cluster Observer Panel (Top-Right) */}
-      <div 
+      <div
         style={{
           position: "absolute",
           top: "1rem",
@@ -382,55 +397,54 @@ export const GraphCanvas = () => {
         )}
       </div>
 
-        {/* 2D Force Direction Simulation Canvas */}
-        <ForceGraph2D
-          ref={fgRef}
-          graphData={filteredData}
-          nodeLabel={(n: any) => `${n.name || "Untitled"} (${getFileType(n.type)})`}
-          nodeColor={(node: any) => {
-            const cat = getFileType(node.type);
-            const baseColor = COLOR_MAP[cat] || COLOR_MAP.Unknown;
-            if (!focusedNode) return baseColor;
-            if (node.id === focusedNode.id) return "#ffffff";
-            if (activeNeighbors.hop1.has(node.id) || activeNeighbors.hop2.has(node.id)) return baseColor;
-            return "rgba(255,255,255,0.12)";
-          }}
-          nodeRelSize={7}
-          nodeCanvasObjectMode={() => "after"}
-          nodeCanvasObject={(node: any, ctx: CanvasRenderingContext2D, globalScale: number) => {
-            const label = node.name || "Untitled";
-            // Guard against 0, NaN, or Infinity
-            const scale = typeof globalScale === "number" && globalScale > 0 ? globalScale : 1;
-            const fontSize = Math.max(12 / scale, 3.5);
+      {/* 2D Force Direction Simulation Canvas */}
+      <ForceGraph2D
+        ref={fgRef}
+        graphData={filteredData}
+        nodeLabel={(n: GraphNode) => `${n.name || "Untitled"} (${getFileType(n.type)})`}
+        nodeColor={(node: GraphNode) => {
+          const cat = getFileType(node.type);
+          const baseColor = COLOR_MAP[cat] || COLOR_MAP.Unknown;
+          if (!focusedNode) return baseColor;
+          if (node.id === focusedNode.id) return "#ffffff";
+          if (activeNeighbors.hop1.has(node.id) || activeNeighbors.hop2.has(node.id)) return baseColor;
+          return "rgba(255,255,255,0.12)";
+        }}
+        nodeRelSize={7}
+        nodeCanvasObjectMode="after"
+        nodeCanvasObject={(node: GraphNode, ctx: CanvasRenderingContext2D, globalScale: number) => {
+          const label = node.name || "Untitled";
+          const scale = typeof globalScale === "number" && globalScale > 0 ? globalScale : 1;
+          const fontSize = Math.max(12 / scale, 3.5);
 
-            ctx.save();
-            ctx.font = `${fontSize}px sans-serif`;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "top";
+          ctx.save();
+          ctx.font = `${fontSize}px sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
 
-            const isDimmed = focusedNode && node.id !== focusedNode.id && !activeNeighbors.hop1.has(node.id);
-            ctx.fillStyle = isDimmed ? "rgba(255,255,255,0.2)" : "#ffffff";
-            ctx.fillText(label, node.x, node.y + (7 + 2 / scale));
-            ctx.restore();
-          }}
-          linkColor={(link: any) => {
-            const s = typeof link.source === "object" ? link.source.id : link.source;
-            const t = typeof link.target === "object" ? link.target.id : link.target;
-            if (!focusedNode) return "rgba(215, 130, 126, 0.75)"; // Clean solid salmon line
-            if (s === focusedNode.id || t === focusedNode.id) return "#d7827e";
-            return "rgba(255, 255, 255, 0.08)";
-          }}
-          linkWidth={(link: any) => {
-            const s = typeof link.source === "object" ? link.source.id : link.source;
-            const t = typeof link.target === "object" ? link.target.id : link.target;
-            return focusedNode && (s === focusedNode.id || t === focusedNode.id) ? 3 : 2;
-          }}
-          onNodeClick={handleNodeClick}
-          onNodeRightClick={handleRenameNode}
-          onLinkRightClick={handleDeleteEdge}
-          onNodeHover={handleNodeHover}
-          cooldownTicks={120}
-        />
+          const isDimmed = focusedNode && node.id !== focusedNode.id && !activeNeighbors.hop1.has(node.id);
+          ctx.fillStyle = isDimmed ? "rgba(255,255,255,0.2)" : "#ffffff";
+          ctx.fillText(label, node.x ?? 0, (node.y ?? 0) + (7 + 2 / scale));
+          ctx.restore();
+        }}
+        linkColor={(link: GraphLink) => {
+          const s = getEndpointId(link.source);
+          const t = getEndpointId(link.target);
+          if (!focusedNode) return "rgba(215, 130, 126, 0.75)";
+          if (s === focusedNode.id || t === focusedNode.id) return "#d7827e";
+          return "rgba(255, 255, 255, 0.08)";
+        }}
+        linkWidth={(link: GraphLink) => {
+          const s = getEndpointId(link.source);
+          const t = getEndpointId(link.target);
+          return focusedNode && (s === focusedNode.id || t === focusedNode.id) ? 3 : 2;
+        }}
+        onNodeClick={handleNodeClick}
+        onNodeRightClick={handleRenameNode}
+        onLinkRightClick={handleDeleteEdge}
+        onNodeHover={handleNodeHover}
+        cooldownTicks={120}
+      />
     </div>
   );
 };
