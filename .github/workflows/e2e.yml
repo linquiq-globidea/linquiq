@@ -58,22 +58,6 @@ jobs:
           done
           echo "ArangoDB is up and running!"
 
-      - name: Start Next.js App for Testing
-        env:
-          ARANGO_URL: http://localhost:8530
-          ARANGO_ROOT_PASSWORD: 1234
-          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS5jb20k # gitleaks:allow
-          CLERK_SECRET_KEY: sk_test_1234567890abcdef1234567890abcdef # gitleaks:allow
-          AWS_ACCESS_KEY_ID: mock-access-key
-          AWS_SECRET_ACCESS_KEY: mock-secret-key
-          AWS_REGION: us-east-1
-          AWS_BUCKET_NAME: linquiq-e2e-test-bucket
-          NEXT_PUBLIC_E2E_TESTING: 'true'
-          CI: true
-        run: |
-          npm run dev &
-          npx wait-on http://localhost:3000
-
       - name: Run Playwright tests
         env:
           ARANGO_URL: http://localhost:8530
@@ -84,8 +68,8 @@ jobs:
           AWS_SECRET_ACCESS_KEY: mock-secret-key
           AWS_REGION: us-east-1
           AWS_BUCKET_NAME: linquiq-e2e-test-bucket
-          NEXT_PUBLIC_E2E_TESTING: 'true'
-          CI: true 
+          NEXT_PUBLIC_E2E_TESTING: "true"
+          CI: true
         run: npx playwright test
         
       - uses: actions/upload-artifact@v4
