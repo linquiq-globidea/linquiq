@@ -50,6 +50,14 @@ jobs:
       - name: Install Playwright Browsers
         run: npx playwright install --with-deps chromium
         
+      - name: Wait for ArangoDB to be ready
+        run: |
+          echo "Waiting for ArangoDB..."
+          until curl -s http://localhost:8530/_api/version; do
+            sleep 2
+          done
+          echo "ArangoDB is up and running!"
+
       - name: Run Playwright tests
         env:
           ARANGO_URL: http://localhost:8530
