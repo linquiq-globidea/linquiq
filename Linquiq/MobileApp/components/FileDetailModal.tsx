@@ -28,11 +28,13 @@ import {
   isOfflineImageOrPdfPreviewBlocked,
   previewFixingMessage,
   formatLinqCreatedDisplay,
+  isLikelyNoteFile,
 } from "../utils/helpers";
 import { logSafeError } from "../utils/safeLog";
 import { PreviewFallbackBanner } from "./PreviewFallbackBanner";
 import { OfflinePreviewNotice } from "./OfflinePreviewNotice";
 import { CollapsibleFileDetails } from "./LinqMetadataSection";
+import { SuggestedLinks } from "./SuggestedLinks";
 import "../global.css";
 import { pdfOriginWhitelist } from "../utils/pdfWebView";
 import { FullscreenImageOverlay } from "./FullscreenImageOverlay";
@@ -338,6 +340,12 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
         (inlineBody && (serverExt === "md" || /\.md$/i.test(nameLower))))
   );
   const isPdfPreview = Boolean(isPdfLike);
+  
+  const isNoteFile = isLikelyNoteFile(
+    selectedFile?.name,
+    selectedFile?.type,
+    selectedFile?.contentType
+  );
 
   const isDocPreview = Boolean(
     serverExt === "doc" ||
@@ -791,6 +799,14 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
               )}
             </View>
           )}
+          
+          {
+          isNoteFile && isOnline && !selectedFile?.dirty && selectedFile?.id ? (
+          <SuggestedLinks
+          key={String(selectedFile.id)}
+          currentFileId={String(selectedFile.id)}
+          />
+          ) : null}
 
           {offlineImageOrPdfBlocked ? (
             <View className="mb-3">
