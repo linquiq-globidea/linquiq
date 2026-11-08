@@ -9,6 +9,7 @@ import { MAX_LINK_BATCH } from "@/lib/server/userQuota";
 type FileLinkRequest = {
     file_to: string;
     file_from: string;
+    relationship?: string;
 };
 
 /** Creates Link */
@@ -90,7 +91,7 @@ export async function POST(request: NextRequest) {
                 from_id: ${file_from},
                 to_id: ${file_to},
                 owner_id: ${userId}, 
-                relationship: "CONTAINS",
+                relationship: ${link.relationship || "RELATED_TO"},
                 createdAt: DATE_ISO8601(DATE_NOW())
             } INTO ${linksCol}
         `);

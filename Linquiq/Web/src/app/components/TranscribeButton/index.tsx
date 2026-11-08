@@ -90,6 +90,19 @@ export const TranscribeButton = ({ fileUrl, fileId }: { fileUrl: string; fileId:
             // Call Server Action to group the original audio and the transcript together
             const created = await createLinq([fileId, newTranscriptId], "Audio Transcription");
 
+            // Directly link audio and transcript
+            await fetch('/api/files/link', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({   
+                    links: [{ 
+                        file_from : newTranscriptId,
+                        file_to: fileId,
+                        relationship: "TRANSCRIPT_OF"
+                    }]
+                })
+            });
+
             setProgress("Saved & Linqed!");
             
             // Refresh the UI to show the new Linq

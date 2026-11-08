@@ -1,6 +1,6 @@
 {
   "name": "connectwork",
-  "version": "0.1.0",
+  "version": "1.2.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -42,6 +42,7 @@
     "react-documents": "^1.2.1",
     "react-dom": "^19.0.0",
     "react-force-graph-2d": "^1.29.2",
+    "tesseract.js": "^7.0.0",
     "undici": "^6.29.1",
     "zustand": "^5.0.5"
   },

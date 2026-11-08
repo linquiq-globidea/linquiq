@@ -28,11 +28,13 @@ import {
   isOfflineImageOrPdfPreviewBlocked,
   previewFixingMessage,
   formatLinqCreatedDisplay,
+  isLikelyNoteFile,
 } from "../utils/helpers";
 import { logSafeError } from "../utils/safeLog";
 import { PreviewFallbackBanner } from "./PreviewFallbackBanner";
 import { OfflinePreviewNotice } from "./OfflinePreviewNotice";
 import { CollapsibleFileDetails } from "./LinqMetadataSection";
+import { SuggestedLinks } from "./SuggestedLinks";
 import "../global.css";
 import { pdfOriginWhitelist } from "../utils/pdfWebView";
 import { FullscreenImageOverlay } from "./FullscreenImageOverlay";
@@ -55,6 +57,7 @@ type FileDetailModalProps = {
    */
   hostedInModal?: boolean;
   onRename?: (name: string) => void | Promise<void>;
+  onExtractText?: (imageUri: string) => void | Promise<void>;
 };
 
 // Strip HTML to plain text and preserve line breaks (web app uses <p>, <br>, etc.)
@@ -226,6 +229,7 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
   startFullscreen = false,
   hostedInModal = false,
   onRename,
+  onExtractText,
 }) => {
   // ⚠️ Do NOT return before hooks; decide rendering after hooks run.
   const hidden = !isVisible || !selectedFile;
@@ -336,6 +340,12 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
         (inlineBody && (serverExt === "md" || /\.md$/i.test(nameLower))))
   );
   const isPdfPreview = Boolean(isPdfLike);
+  
+  const isNoteFile = isLikelyNoteFile(
+    selectedFile?.name,
+    selectedFile?.type,
+    selectedFile?.contentType
+  );
 
   const isDocPreview = Boolean(
     serverExt === "doc" ||
@@ -789,6 +799,14 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
               )}
             </View>
           )}
+          
+          {
+          isNoteFile && isOnline && !selectedFile?.dirty && selectedFile?.id ? (
+          <SuggestedLinks
+          key={String(selectedFile.id)}
+          currentFileId={String(selectedFile.id)}
+          />
+          ) : null}
 
           {offlineImageOrPdfBlocked ? (
             <View className="mb-3">
@@ -826,6 +844,29 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
                     </View>
                   </TouchableOpacity>
                 ))}
+
+              {isImagePreview && onExtractText && imagePreviewStatus !== "error" && (
+                <TouchableOpacity
+                  onPress={() => {
+                    if (displayMediaUri) {
+                      void onExtractText(displayMediaUri);
+                    }
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Extract text from image"
+                  style={{
+                    backgroundColor: "#D7827E",
+                    borderRadius: 10,
+                    paddingVertical: 12,
+                    alignItems: "center",
+                    marginTop: 12,
+                  }}
+                >
+                  <Text style={{ color: "white", fontSize: 15, fontWeight: "600" }}>
+                    Extract Text (OCR)
+                  </Text>
+                </TouchableOpacity>
+              )}
 
               {isVideoPreview && displayMediaUri && (
                 <View
