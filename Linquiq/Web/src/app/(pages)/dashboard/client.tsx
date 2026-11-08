@@ -15,13 +15,14 @@ import { FileType } from "@/app/components/TypeTags"
 import { DeleteButton } from "@/app/components/DeleteButton"
 import { PencilLine, Upload, X, SquareArrowOutUpRight } from "lucide-react"
 import { getDisplayFileName } from "@/lib/client/getFileType"
-
+import { GraphCanvas } from "@/app/components/GraphCanvas";
 
 export const Dashboard = ({}) => {
     const layoutState = useFileStore((state)=>state.layoutState)
     const setLayoutState = useFileStore((state)=>state.SetLayoutState)
     const previewedFile = useFileStore((state)=>state.previewedFile)
     const [uploadPopupOpen, setUploadPopupOpen] = useState(false)
+    const [viewMode, setViewMode] = useState<"list" | "graph">("list");
 
     const heightOfDock = "5.5%";
     const heightOfTopBar = "3%";
@@ -88,6 +89,22 @@ export const Dashboard = ({}) => {
                             <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: "0.5rem" }}>
                                 <DashboardSearchField />
                                 <DashboardFilterButton />
+                                <button
+                                    type="button"
+                                    onClick={() => setViewMode((m) => (m === "list" ? "graph" : "list"))}
+                                    style={{
+                                        background: "var(--accent-color)",
+                                        color: "var(--foreground)",
+                                        border: "1px solid var(--foreground)",
+                                        borderRadius: "var(--border-rad)",
+                                        padding: "0.4rem 0.8rem",
+                                        cursor: "pointer",
+                                        fontSize: "0.85rem",
+                                        fontWeight: 600,
+                                    }}
+                                >
+                                    {viewMode === "list" ? "Graph View" : "List View"}
+                                </button>
                             </div>
                             <PrivacyHeaderActions>
                                 <UserButton />
@@ -126,7 +143,7 @@ export const Dashboard = ({}) => {
                                 padding = "0rem"
                             >
                             
-                                <FilesList />
+                                {viewMode === "list" ? <FilesList /> : <GraphCanvas />}
                                 
                             </HorizontalDiv>
                         </VerticalDiv>

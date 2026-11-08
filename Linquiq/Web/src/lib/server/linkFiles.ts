@@ -28,12 +28,12 @@ export const linkFiles = async (
         const toVertex = `${COLLECTIONS.ENTRIES}/${to_id}`;
 
         const cursor = await db.query<LinkRow>(aql`
-            INSERT {
+            INSERT {    
                 _from: ${fromVertex},
                 _to: ${toVertex},
                 from_id: ${from_id},
                 to_id: ${to_id},
-                owner_id: ${userId}, 
+                owner_id: ${userId},
                 relationship: "CONTAINS",
                 createdAt: DATE_ISO8601(DATE_NOW())
             } INTO ${linksCol}
