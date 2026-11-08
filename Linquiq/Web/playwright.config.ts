@@ -18,12 +18,12 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     }
   ],
-  webServer: {
+  webServer: process.env.CI ? undefined : {
     command: 'npm run dev',
     url: 'http://localhost:3000',
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: true,
     env: {
-      NEXT_PUBLIC_E2E_TESTING: 'true' // Tells your Next.js server to allow the dashboard to render
+      NEXT_PUBLIC_E2E_TESTING: 'true'
     }
   },
 });
