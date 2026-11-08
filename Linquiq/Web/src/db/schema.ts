@@ -22,8 +22,8 @@ export interface EntryRow {
   description?: string | null;
   created_at?: string;
   createdAt?: string;       
-  embedding?: number[] | null;  // for semantic search !! 
-  tags?: string[];              // can help users filter documents and with semantic search
+  embedding?: number[] | null; 
+  tags?: string[];              
 }
 
 export interface EntryInsert {
@@ -46,8 +46,8 @@ export interface LinkRow {
   _key?: string;
   _id?: string;
   _rev?: string;
-  _from: string;      // "entries/<from_id>"
-  _to: string;        // "entries/<to_id>"
+  _from: string;      
+  _to: string;        
   from_id: string;
   to_id: string;
   owner_id: string; 

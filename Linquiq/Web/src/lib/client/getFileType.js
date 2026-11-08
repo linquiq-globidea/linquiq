@@ -15,7 +15,7 @@ export const getFileType = (fileType) => {
     if (["mp4", "webm", "ogg", "mp3", "wav"].includes(raw)) return "Recording";
     if (["pdf", "doc", "docx", "xls", "xlsx", "pptx"].includes(raw))
         return "Document";
-    if (["txt", "text", "md"].includes(raw)) return "Note";
+    if (["txt", "text", "md", "note"].includes(raw)) return "Note";
     return "Linq";
 };
 

@@ -2,6 +2,7 @@
 
 import { useCallback, useRef } from "react"
 import { useFileStore } from "../State Manager/appManager"
+import { isQueryAsymmetric } from "@/lib/server/queryIntent"
 
 /** Owns debounced /api/files/search — mount in exactly one place (e.g. dashboard header). */
 export function useDebouncedFileSearch() {
@@ -18,34 +19,33 @@ export function useDebouncedFileSearch() {
 
             if (!query.trim()) {
                 SetSearchResults(null)
+                useFileStore.setState({ qaAnswer: null, qaSources: [], qaStatus: null });
                 return
             }
 
             debounceRef.current = setTimeout(async () => {
-                const g = searchGenRef.current
                 const q = query.trim()
-                useFileStore.setState({ searchLoading: true })
-                try {
-                    const res = await fetch(`/api/files/search?q=${encodeURIComponent(q)}`)
-                    const { data } = await res.json()
-                    if (g !== searchGenRef.current) return
-                    const current = useFileStore.getState().searchQuery.trim()
-                    if (current !== q) return
-                    SetSearchResults(data)
-                } catch {
-                    if (g !== searchGenRef.current) return
-                    const current = useFileStore.getState().searchQuery.trim()
-                    if (current !== q) return
-                    SetSearchResults(null)
-                } finally {
-                    if (g === searchGenRef.current) {
-                        useFileStore.setState({ searchLoading: false })
-                    }
+
+                if (isQueryAsymmetric(q)) { 
+                    // GraphRAG 
+                    useFileStore.getState().askQuestion(q);
+                } else { 
+                    useFileStore.setState({ qaAnswer: null, qaSources: [], qaStatus: null });
                 }
-            }, 400)
-        },
-        [SetSearchResults]
-    )
+
+                // Hybrid Search 
+                try { 
+                    const res = await fetch(`/api/files/search?q=${encodeURIComponent(q)}`);
+                    const { data } = await res.json(); 
+                    SetSearchResults(data);
+                } catch { 
+                    SetSearchResults(null);
+                } finally { 
+                    useFileStore.setState({ searchLoading: false });
+                }
+                
+            }, 400);
+        }, [SetSearchResults]);
 
     const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const val = e.target.value

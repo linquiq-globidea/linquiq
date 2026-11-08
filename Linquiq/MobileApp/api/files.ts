@@ -191,3 +191,27 @@ export async function getNoteContent(url: string): Promise<string | null> {
     return null;
   }
 }
+
+export type SuggestedLink = {
+  id: string;
+  name: string;
+  type: string;
+  score: number;
+};
+
+/** GET /api/files/:id/suggested — up to 5 related, not-yet-linked files. */
+export async function getSuggestedLinks(fileId: string): Promise<SuggestedLink[]> {
+  const raw = String(fileId ?? "").trim();
+  if (!raw || raw.startsWith("opt-")) return [];
+  const payload = await apiGet<{ suggestions?: SuggestedLink[] }>(
+    `/files/${encodeURIComponent(raw)}/suggested`
+  );
+  return Array.isArray(payload?.suggestions) ? payload.suggestions : [];
+}
+
+/** POST /api/files/link — same call the web "+ Link" button makes. */
+export async function linkFiles(fromId: string, toId: string): Promise<{ message?: string }> {
+  return apiPost<{ message?: string }>(`/files/link`, {
+    links: [{ file_from: fromId, file_to: toId, relationship: "RELATED_TO" }],
+  });
+}

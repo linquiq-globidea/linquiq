@@ -27,6 +27,7 @@ import { Header } from "./components/Header";
 import { FileList } from "./components/FileList"; // <- ensure this is the updated version (refreshing/onRefresh + safe selectedFiles)
 import { BottomNavigation } from "./components/BottomNavigation";
 import { NoteModal } from "./components/NoteModal";
+import { extractImageText } from "./utils/extractImageText";
 import { FileDetailModal } from "./components/FileDetailModal";
 import { BundleModal } from "./components/BundleModal";
 import { NameLinqModal } from "./components/NameLinqModal";
@@ -3541,6 +3542,26 @@ const handleExtractContents = async (nestedBundle: any, nestedBundleFile: any) =
     );
   };
 
+  const handleExtractText = async (imageUri: string) => {
+    // Close the image preview before opening the note editor.
+    setIsFileDetailVisible(false);
+
+    try {
+      // Allow the native modal's closing animation to finish.
+      await new Promise<void>((resolve) => setTimeout(resolve, 450));
+
+      const extractedText = await extractImageText(imageUri);
+
+      setNoteText(extractedText);
+      setIsNoteModalVisible(true);
+    } catch (error: any) {
+      Alert.alert(
+        "OCR unavailable",
+        error?.message ?? "Could not extract text from this image."
+      );
+    }
+  };
+
   const handleFilePress = (file: any) => {
     const fileAny = file as any;
     // Let press opacity animation paint before expensive open logic runs.
@@ -3797,6 +3818,7 @@ const handleExtractContents = async (nestedBundle: any, nestedBundleFile: any) =
         onClose={() => setIsFileDetailVisible(false)}
         getTypeColor={getTypeColor}
         fetchUrl={fetchUrl}
+        onExtractText={handleExtractText}
         onRename={async (nextName) => {
           const id = String(selectedFile?.id ?? "").trim();
           if (!id) return;
@@ -3944,7 +3966,7 @@ export default function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ClerkProvider
-          publishableKey = {process.env.CLERK_PUBLISHABLE_KEY}
+          publishableKey={process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY}
           tokenCache={tokenCache}
         >
           <WireClerkToken />
