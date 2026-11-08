@@ -7,6 +7,10 @@ import { RedirectIfSignedIn } from "@/app/components/RedirectIfSignedIn";
 const AFTER_AUTH_URL = "/dashboard";
 
 export default async function Home() {
+    if (process.env.NEXT_PUBLIC_E2E_TESTING === "true") {
+        return <div className={styles.page}>E2E Testing Mode - Server Ready</div>;
+    }
+
     const { userId } = await auth();
     if (userId) {
         redirect(AFTER_AUTH_URL);
