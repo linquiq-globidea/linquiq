@@ -63,19 +63,17 @@ export async function POST(request: NextRequest) {
     } 
 
     // Turns retrievedDocs into context block for RAG 
-    const contextBlock = retrievedDocs.map((doc, idx) => {  
+    const contextBlock = retrievedDocs.map((doc) => {
+        let block = `- ${doc.text || ""}\n`;
 
-        let block = `Information: ${doc.text || "None"}\n`;
-
-        if (doc.connections && doc.connections.length > 0) { 
-            block += `Related background details:\n`;  
-            for (const connection of doc.connections) { 
-                block += ` -Relation: ${connection.relation}: Content: ${connection.nodeText || "None"}\n`;
+        if (doc.connections && doc.connections.length > 0) {
+            for (const connection of doc.connections) {
+                block += `  - ${connection.nodeText || ""}\n`;
             }
         }
 
         return block;
-    }).join("\n---\n"); 
+    }).join("");
 
     return NextResponse.json({ 
         contextBlock, 

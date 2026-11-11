@@ -91,8 +91,8 @@ self.addEventListener('message', async (e: MessageEvent<WorkerMessageData>) => {
         try {
             stoppingCriteria.reset(); 
 
-            const systemPrompt = "You are a helpful knowledge assistant. Answer the question directly using ONLY the provided sources and graph relationships, but do not cite or reference them. If multiple answers exist, mention them. If you don't know the answer based on the provided files, say you don't have enough information.";
-            const userPrompt = `Context information:\n${context}\n\nQuestion: ${question}`;
+            const systemPrompt = "You are a concise extraction assistant. You must extract and combine ALL relevant answers from the context. If multiple different items, people, or companies match the question, you MUST include all of them in a list. Provide a direct answer with no introductory filler.";
+            const userPrompt = `Context facts:\n${context ? context : ""}\n\nQuestion: ${question ? question : ""}\n\nCombined Answer:`;
 
             // Apply chat template natively
             const messages = [
