@@ -1,11 +1,12 @@
-import { pipeline, env, TextGenerationPipeline, TextStreamer } from '@huggingface/transformers';
+import { pipeline, env, TextGenerationPipeline, TextStreamer, InterruptableStoppingCriteria, StoppingCriteriaList } from '@huggingface/transformers';
 
 env.allowLocalModels = false;
 
 let generator: TextGenerationPipeline | null = null;
+const stoppingCriteria = new InterruptableStoppingCriteria();
 
 interface WorkerMessageData {
-    type: 'load' | 'generate';
+    type: 'load' | 'generate' | 'abort';
     context?: string;
     question?: string;
 }
@@ -28,8 +29,37 @@ interface PipelineOutput {
     generated_text: GeneratedMessage[];
 }
 
+interface WebGPUAdapter { 
+    readonly features?: unknown;
+} 
+
+interface WebGPU { 
+    requestAdapter(): Promise<WebGPUAdapter | null>; 
+} 
+
+interface NavigatorWithGPU { 
+    readonly gpu?: WebGPU;
+}
+
+async function hasWebGPU(): Promise<boolean> { 
+    if (typeof navigator === 'undefined' || !('gpu' in navigator)) return false; 
+    const nav = navigator as NavigatorWithGPU;
+    if (!nav.gpu) return false;
+    try { 
+        const adapter = await nav.gpu.requestAdapter(); 
+        return adapter !== null;
+    } catch { 
+        return false;
+    }
+}
+
 self.addEventListener('message', async (e: MessageEvent<WorkerMessageData>) => {
     const { type, context, question } = e.data;
+
+    if (type === 'abort') { 
+        stoppingCriteria.interrupt(); 
+        return;
+    }
 
     if (type === 'load') {
         try {
@@ -40,12 +70,15 @@ self.addEventListener('message', async (e: MessageEvent<WorkerMessageData>) => {
              * 4-bit quantization to fit in typical browser memory
             */ 
             if(!process.env.CI) { 
-                generator = await pipeline('text-generation', 'HuggingFaceTB/SmolLM2-1.7B-Instruct', {
-                    dtype: 'q4',
+                // generator = await pipeline('text-generation', 'HuggingFaceTB/SmolLM2-1.7B-Instruct', {
+                const useWebGPU = await hasWebGPU();
+                generator = await pipeline('text-generation', 'HuggingFaceTB/SmolLM2-360M-Instruct', {
+                    dtype: useWebGPU ? 'q4f16' : 'q4',
+                    device: useWebGPU? 'webgpu' : 'wasm',
                     progress_callback: (progress: PipelineProgressEvent) => {
                         self.postMessage({ status: 'progress', progress });
                     }
-                }) as TextGenerationPipeline;
+                }) as unknown as TextGenerationPipeline;
 
             }
             self.postMessage({ status: 'ready' });
@@ -56,6 +89,8 @@ self.addEventListener('message', async (e: MessageEvent<WorkerMessageData>) => {
     
     if (type === 'generate' && generator) {
         try {
+            stoppingCriteria.reset(); 
+
             const systemPrompt = "You are a factual knowledge assistant. Answer the question directly using ONLY the provided sources and graph relationships. Reference sources using [Source X].";
             const userPrompt = `Context:\n${context}\n\nQuestion: ${question}`;
 
@@ -65,21 +100,38 @@ self.addEventListener('message', async (e: MessageEvent<WorkerMessageData>) => {
                 { role: "user", content: userPrompt }
             ];
 
+            let pendingText = "";
+            let lastFlush = 0;
+
             const streamer = new TextStreamer(generator.tokenizer, { 
                 skip_prompt: true,
                 skip_special_tokens: true, 
                 callback_function: (text: string) => { 
-                    self.postMessage({ status: `chunk`, text});
+                    pendingText += text; 
+                    const now = performance.now(); 
+                    if(now - lastFlush >= 100) { 
+                        self.postMessage({ status: `chunk`, text: pendingText});
+                        pendingText = "";
+                        lastFlush = now;
+                    }
                 }
             });
 
             self.postMessage({ status: 'generating' });
 
+            const criteriaList = new StoppingCriteriaList() 
+            criteriaList.push(stoppingCriteria);
+
             const output = await generator(messages, {
-                max_new_tokens: 200,
-                temperature: 0.1,
+                max_new_tokens: 128,
+                do_sample: false,
+                stopping_criteria: criteriaList,
                 streamer
             });
+
+            if (pendingText) { 
+                self.postMessage({status: 'chunk', text: pendingText});
+            }
 
             const results = output as PipelineOutput | PipelineOutput[];
             const firstResult = Array.isArray(results) ? results[0] : results;
