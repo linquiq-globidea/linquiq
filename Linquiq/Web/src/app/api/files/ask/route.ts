@@ -6,6 +6,9 @@ import { COLLECTIONS } from "@/db/schema";
 import { aql } from "arangojs";
 import { isQueryAsymmetric } from "@/lib/server/queryIntent"; 
 
+const MAX_DOC_CHARS = 600; 
+const MAX_CONN_CHARS = 150;
+
 export async function POST(request: NextRequest) { 
     const userId = await getAuthedUserId(request); 
     if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 }); 
@@ -22,19 +25,21 @@ export async function POST(request: NextRequest) {
     const entriesCol = db.collection(COLLECTIONS.ENTRIES);
     const linksCol = db.collection(COLLECTIONS.LINKS);
 
-    // Obtains nodes and 1-hop connections with cosine similarity > 0.60, sorted by score, limit 4
+    // Obtains nodes and 1-hop connections with cosine similarity > 0.60, sorted by score, limit 3
     const cursor = await db.query(aql` 
         FOR e IN ${entriesCol}
             FILTER e.owner_id == ${userId}
-            LET embedVec = IS_ARRAY(e.embedding) ? e.embedding : ${new Array(384).fill(0)}
-            LET score = COSINE_SIMILARITY(embedVec, ${queryVector})
+            FILTER IS_ARRAY(e.embedding) AND LENGTH(e.embedding) == 384
+            LET score = COSINE_SIMILARITY(e.embedding, ${queryVector})
             
             FILTER score > 0.60
             SORT score DESC
-            LIMIT 4
+            LIMIT 3
 
             LET connections = (
                 FOR v, edge IN 1..1 ANY e._id ${linksCol}
+                    FILTER v != null 
+                    LIMIT 4
                     RETURN {
                         relation: edge.relationship,
                         nodeName: v.name,
