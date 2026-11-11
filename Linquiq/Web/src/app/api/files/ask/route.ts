@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
                         relation: edge.relationship,
                         nodeName: v.name,
                         nodeType: v.type,
-                        nodeText: v.content != null ? v.content : v.description
+                        nodeText: SUBSTRING(v.content != null ? v.content : (v.description || ""), 0, ${MAX_CONN_CHARS})
                     }
             )
 
@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
                 id: e.id,
                 name: e.name,
                 type: e.type,
-                text: e.content != null ? e.content : e.description,
+                text: SUBSTRING(e.content != null ? e.content : (e.description || ""), 0, ${MAX_DOC_CHARS}),
                 connections: connections
             }
     `);
@@ -65,12 +65,12 @@ export async function POST(request: NextRequest) {
     // Turns retrievedDocs into context block for RAG 
     const contextBlock = retrievedDocs.map((doc, idx) => {  
 
-        let block = `[Source ${idx + 1}: ${doc.name} (Type: ${doc.type})]\nContent: ${doc.text || "None"}\n`;
+        let block = `Information: ${doc.text || "None"}\n`;
 
         if (doc.connections && doc.connections.length > 0) { 
-            block += `Connected Files:\n`;  
+            block += `Related background details:\n`;  
             for (const connection of doc.connections) { 
-                block += ` - [${connection.relation}] -> ${connection.nodeName} (Type: ${connection.nodeType})\n   Content: ${(connection.nodeText || "None").slice(0,150)}...\n`;
+                block += ` -Relation: ${connection.relation}: Content: ${connection.nodeText || "None"}\n`;
             }
         }
 

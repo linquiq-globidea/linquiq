@@ -91,8 +91,8 @@ self.addEventListener('message', async (e: MessageEvent<WorkerMessageData>) => {
         try {
             stoppingCriteria.reset(); 
 
-            const systemPrompt = "You are a factual knowledge assistant. Answer the question directly using ONLY the provided sources and graph relationships. Reference sources using [Source X].";
-            const userPrompt = `Context:\n${context}\n\nQuestion: ${question}`;
+            const systemPrompt = "You are a helpful knowledge assistant. Answer the question directly using ONLY the provided sources and graph relationships, but do not cite or reference them. If multiple answers exist, mention them. If you don't know the answer based on the provided files, say you don't have enough information.";
+            const userPrompt = `Context information:\n${context}\n\nQuestion: ${question}`;
 
             // Apply chat template natively
             const messages = [
