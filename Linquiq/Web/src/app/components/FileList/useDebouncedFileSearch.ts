@@ -43,8 +43,8 @@ export function useDebouncedFileSearch() {
                     if (currentGen === searchGenRef.current) {
                         SetSearchResults(data)
                     }
-                } catch (err: any) {
-                    if (err?.name !== "AbortError") {
+                } catch (error: unknown) {
+                    if (error instanceof Error && error.name !== "AbortError") {
                         SetSearchResults(null)
                     }
                 } finally {
