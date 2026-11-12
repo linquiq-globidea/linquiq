@@ -70,7 +70,6 @@ self.addEventListener('message', async (e: MessageEvent<WorkerMessageData>) => {
              * 4-bit quantization to fit in typical browser memory
             */ 
             if(!process.env.CI) { 
-                // generator = await pipeline('text-generation', 'HuggingFaceTB/SmolLM2-1.7B-Instruct', {
                 const useWebGPU = await hasWebGPU();
                 generator = await pipeline('text-generation', 'HuggingFaceTB/SmolLM2-360M-Instruct', {
                     dtype: useWebGPU ? 'q4f16' : 'q4',
