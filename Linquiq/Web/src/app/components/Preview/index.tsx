@@ -14,16 +14,16 @@ import { TranscribeButton } from "@/app/components/TranscribeButton";
 import { OcrButton } from "@/app/components/OcrButton";
 import { SuggestedLinks } from "@/app/components/Preview/SuggestedLinks";
 
-const NoteView = ({fileUrl}: {fileUrl: string}) => {
+const NoteView = ({ fileUrl, refreshKey }: { fileUrl: string; refreshKey?: string | null }) => {
     const [fileSrc, setFileSrc] = useState<string | undefined>(undefined)
     useEffect(()=>{
         const GetFileSrc = async () => {
-            const fileSrc = await fetch(fileUrl as string)
+            const fileSrc = await fetch(fileUrl as string, { cache: "no-store" })
             const fileText = await fileSrc.text()
             setFileSrc(sanitizeHtml(fileText))
         }
         GetFileSrc()
-    }, [fileUrl])
+    }, [fileUrl, refreshKey])
 
     if(!fileSrc){
         return <div>
@@ -164,7 +164,7 @@ export const Preview = () => {
             case "Note" : {
                 return mediaSrc ? (
                     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-                        <NoteView fileUrl={mediaSrc} />
+                        <NoteView fileUrl={mediaSrc} refreshKey={previewedFile?.description}/>
                         <SuggestedLinks currentFileId={id!} />
                     </div>
                 ) : <div>File not Found or something else when wrong...sorrry!</div>

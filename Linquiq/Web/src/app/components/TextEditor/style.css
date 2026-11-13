@@ -59,6 +59,24 @@
     filter: brightness(0.92);
 }
 
+.text-editor-title-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.55rem 0.85rem;
+    border-radius: var(--border-rad);
+    border: 1px solid rgba(128, 128, 128, 0.35);
+    background-color: var(--background);
+    color: var(--foreground);
+    font-size: 0.95rem;
+    font-weight: 600;
+    outline: none;
+    flex-shrink: 0;
+}
+
+.text-editor-title-input:focus {
+    border-color: var(--note-color-2);
+}
+
 .tiptap {
     background-color: var(--background);
     min-height: min(72vh, 100%);

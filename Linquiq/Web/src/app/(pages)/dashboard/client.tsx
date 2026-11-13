@@ -23,6 +23,8 @@ export const Dashboard = ({}) => {
     const previewedFile = useFileStore((state)=>state.previewedFile)
     const [uploadPopupOpen, setUploadPopupOpen] = useState(false)
     const [viewMode, setViewMode] = useState<"list" | "graph">("list");
+    const editingFile = useFileStore((state) => state.editingFile)
+    const SetEditingFile = useFileStore((state) => state.SetEditingFile)
 
     const heightOfDock = "5.5%";
     const heightOfTopBar = "3%";
@@ -177,10 +179,12 @@ export const Dashboard = ({}) => {
                                     </>
                                 )}
                                 <button className={"but new-note"} onClick={()=>{
-                                    if (layoutState !== 2)
-                                    setLayoutState(2);
-                                    else
-                                    setLayoutState(0);
+                                    if (layoutState === 2 && !editingFile) { 
+                                        setLayoutState(0);
+                                    } else { 
+                                        SetEditingFile(undefined);
+                                        setLayoutState(2);
+                                    }
 
                                 }}> 
                                     <div className={"but-content"} style={{display : "flex", alignItems : "center"}}>
@@ -305,12 +309,18 @@ export const Dashboard = ({}) => {
 
                     <VerticalDiv style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: "calc(40% - 1rem)", borderRadius: "var(--border-rad)", overflow: "hidden", display: "flex", flexDirection: "column", height: "100%", minHeight: 0, pointerEvents: "auto", zIndex: 2 }} color="var(--accent-color)" padding="1rem">
                         <div className="note-editor-header-bar">
-                            <div className="note-editor-header-type">
-                                {FileType("md")}
+                            <div className="note-editor-header-type" style={{ gap: "0.5rem" }}>
+                                {FileType(editingFile?.type || "md")}
+                                {editingFile && ( 
+                                    <span style = {{fontSize: "0.8rem", opacity: 0.7, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}> Editing: {getDisplayFileName(editingFile.name, editingFile.type)} </span>
+                                )}
                             </div>
                             <button
                                 type="button"
-                                onClick={() => setLayoutState(0)}
+                                onClick={() => { 
+                                    SetEditingFile(undefined);
+                                    setLayoutState(0);
+                                }}
                                 style={{
                                     background: "transparent",
                                     border: "none",
@@ -322,7 +332,7 @@ export const Dashboard = ({}) => {
                                     justifyContent: "center",
                                     flexShrink: 0,
                                 }}
-                                aria-label="Close editor"
+                                aria-label="New Note"
                             >
                                 <X size={24} />
                             </button>
