@@ -30,7 +30,10 @@ import {
   formatLinqCreatedDisplay,
   isLikelyNoteFile,
 } from "../utils/helpers";
-import { logSafeError } from "../utils/safeLog";
+import { logSafeError } from "../utils/safeLog";  
+import { openHttpUrl } from "../utils/openHttpUrl";
+import { extractQrLinks } from "../utils/extractQrLinks";
+import { qrWarningText, type QrLink } from "../utils/qrLinks";
 import { PreviewFallbackBanner } from "./PreviewFallbackBanner";
 import { OfflinePreviewNotice } from "./OfflinePreviewNotice";
 import { CollapsibleFileDetails } from "./LinqMetadataSection";
@@ -251,6 +254,12 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
   const [linkCopied, setLinkCopied] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
+  const [qrScan, setQrScan] = useState<{
+    status: "idle" | "scanning" | "done" | "error";
+    links: QrLink[];
+    message?: string;
+  }>({ status: "idle", links: [] });
+  const qrScanToken = useRef(0);
   const displayMediaUri: string | undefined = (() => {
     const primary = fileUrl && String(fileUrl).trim() !== "" ? fileUrl : undefined;
     if (primary) return primary;
@@ -262,6 +271,43 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
   })();
 
   const typeLabel = (selectedFile?.type ?? "").toString().toLowerCase();
+  useEffect(() => {
+    qrScanToken.current += 1;
+    setQrScan({ status: "idle", links: [] });
+  }, [selectedFile?.id, isVisible]);
+
+  const handleScanQr = async () => {
+    if (!displayMediaUri || qrScan.status === "scanning") return;
+    const token = ++qrScanToken.current;
+    setQrScan({ status: "scanning", links: [] });
+    try {
+      const links = await extractQrLinks(displayMediaUri);
+      if (token !== qrScanToken.current) return;
+      setQrScan({ status: "done", links });
+    } catch (e: any) {
+      if (token !== qrScanToken.current) return;
+      logSafeError("qr scan failed", e);
+      setQrScan({
+        status: "error",
+        links: [],
+        message: e?.message ?? "Could not scan this image.",
+      });
+    }
+  };
+
+  const confirmOpenQrLink = (link: QrLink) => {
+    if (link.kind !== "web" || !link.url) return;
+    const warn = link.warnings.map(qrWarningText);
+    Alert.alert(
+      "Open this link?",
+      `${link.url}${warn.length ? `\n\n⚠️ ${warn.join("\n⚠️ ")}` : ""}\n\nThis address came from a QR code in the image. Only open it if you trust the source.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Open", onPress: () => void openHttpUrl(link.url) },
+      ]
+    );
+  };
+
   const bundleLikeRow =
     typeLabel === "link" ||
     typeLabel === "bundle" ||
@@ -842,6 +888,88 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
                     </View>
                   </TouchableOpacity>
                 ))}
+
+{isImagePreview && displayMediaUri && imagePreviewStatus !== "error" && (
+                <View style={{ marginTop: 12 }}>
+                  <TouchableOpacity
+                    onPress={() => void handleScanQr()}
+                    disabled={qrScan.status === "scanning"}
+                    accessibilityRole="button"
+                    accessibilityLabel="Scan image for QR codes"
+                    style={{
+                      backgroundColor: "#D7827E",
+                      borderRadius: 10,
+                      paddingVertical: 12,
+                      alignItems: "center",
+                      opacity: qrScan.status === "scanning" ? 0.6 : 1,
+                    }}
+                  >
+                    <Text style={{ color: "white", fontSize: 15, fontWeight: "600" }}>
+                      {qrScan.status === "scanning" ? "Scanning…" : "Scan QR Code"}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {qrScan.status === "error" && (
+                    <Text style={{ marginTop: 8, color: "#B3261E", fontSize: 13 }}>
+                      {qrScan.message}
+                    </Text>
+                  )}
+                  {qrScan.status === "done" && qrScan.links.length === 0 && (
+                    <Text style={{ marginTop: 8, color: "#6B6B6B", fontSize: 13 }}>
+                      No QR code found in this image.
+                    </Text>
+                  )}
+
+                  {qrScan.links.map((link, i) => (
+                    <View
+                      key={`${i}-${link.raw}`}
+                      style={{
+                        marginTop: 10,
+                        padding: 12,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        borderColor: "#E5E5E5",
+                      }}
+                    >
+                      {link.kind === "web" && (
+                        <Text style={{ fontWeight: "700", fontSize: 15 }}>{link.host}</Text>
+                      )}
+                      {link.kind === "unsafe" && (
+                        <Text style={{ fontWeight: "700", color: "#B3261E", fontSize: 13 }}>
+                          ⚠️ Unsafe link type ({link.scheme}:) — not openable
+                        </Text>
+                      )}
+                      {link.warnings.map((w) => (
+                        <Text key={w} style={{ color: "#B3261E", fontSize: 12, marginTop: 2 }}>
+                          ⚠️ {qrWarningText(w)}
+                        </Text>
+                      ))}
+                      <Text selectable style={{ marginTop: 4, fontSize: 13, color: "#444" }}>
+                        {link.raw}
+                      </Text>
+                      <View style={{ flexDirection: "row", marginTop: 8 }}>
+                        {link.kind === "web" && (
+                          <TouchableOpacity
+                            onPress={() => confirmOpenQrLink(link)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Open link to ${link.host}`}
+                            style={{ marginRight: 16 }}
+                          >
+                            <Text style={{ color: "#D7827E", fontWeight: "600" }}>Open</Text>
+                          </TouchableOpacity>
+                        )}
+                        <TouchableOpacity
+                          onPress={() => Clipboard.setString(link.raw)}
+                          accessibilityRole="button"
+                          accessibilityLabel="Copy QR code contents"
+                        >
+                          <Text style={{ color: "#D7827E", fontWeight: "600" }}>Copy</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
 
               {isVideoPreview && displayMediaUri && (
                 <View
