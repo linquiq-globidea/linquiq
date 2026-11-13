@@ -200,25 +200,51 @@ export async function POST(request: NextRequest) {
   const userId = await getAuthedUserId(request);
   if (!userId) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
 
-  const { from_id, to_id, relationship = "CONTAINS" } = await request.json();
-  if (!from_id || !to_id) {
-    return NextResponse.json({ message: "from_id and to_id are required" }, { status: 400 });
+  const { from_id, to_id, relationship = "RELATED_TO" } = await request.json();
+  if (!from_id || !to_id || from_id === to_id) {
+    return NextResponse.json({ message: "Valid distinct from_id and to_id are required" }, { status: 400 });
   }
 
+  const cleanRel = String(relationship || "RELATED_TO").trim().slice(0, 60) || "RELATED_TO";
+  const entriesCol = db.collection(COLLECTIONS.ENTRIES);
   const linksCol = db.collection(COLLECTIONS.LINKS);
   const fromVertex = `${COLLECTIONS.ENTRIES}/${from_id}`;
   const toVertex = `${COLLECTIONS.ENTRIES}/${to_id}`;
 
+  // Verifies both endpoints belong to the authenticated user
+  const ownCursor = await db.query<number>(aql`
+    FOR e IN ${entriesCol}
+      FILTER e._key IN [${from_id}, ${to_id}] AND e.owner_id == ${userId}
+      COLLECT WITH COUNT INTO c
+      RETURN c
+  `);
+  const ownedCount = (await ownCursor.next()) ?? 0;
+  if (ownedCount < 2) {
+    return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+  }
+
+  // Upserts if an edge already exists in either direction, otherwise insert
   const cursor = await db.query(aql`
+    LET existing = FIRST(
+      FOR l IN ${linksCol}
+        FILTER (l._from == ${fromVertex} AND l._to == ${toVertex})
+            OR (l._from == ${toVertex} AND l._to == ${fromVertex})
+        LIMIT 1
+        RETURN l
+    )
+    UPSERT { _key: existing._key }
     INSERT {
       _from: ${fromVertex},
       _to: ${toVertex},
       from_id: ${from_id},
       to_id: ${to_id},
       owner_id: ${userId},
-      relationship: ${relationship},
+      relationship: ${cleanRel},
       createdAt: DATE_ISO8601(DATE_NOW())
-    } INTO ${linksCol}
+    }
+    UPDATE {
+      relationship: ${cleanRel}
+    } IN ${linksCol}
     RETURN NEW
   `);
 
@@ -233,18 +259,29 @@ export async function PATCH(request: NextRequest) {
   const { type, id, name, relationship } = await request.json();
 
   if (type === "node") {
+    const cleanName = String(name ?? "").trim().slice(0, 80);
+    if (!cleanName) {
+      return NextResponse.json({ message: "Valid node name is required" }, { status: 400 });
+    }
     const entriesCol = db.collection(COLLECTIONS.ENTRIES);
     await db.query(aql`
       FOR e IN ${entriesCol}
-        FILTER e._key == ${id} AND e.owner_id == ${userId}
-        UPDATE e WITH { name: ${name} } IN ${entriesCol}
+        FILTER (e._key == ${id} OR e.id == ${id}) AND e.owner_id == ${userId}
+        UPDATE e WITH { name: ${cleanName} } IN ${entriesCol}
     `);
   } else if (type === "edge") {
+    const cleanRel = String(relationship ?? "").trim().slice(0, 60);
+    if (!cleanRel) {
+      return NextResponse.json({ message: "Valid relationship label is required" }, { status: 400 });
+    }
     const linksCol = db.collection(COLLECTIONS.LINKS);
     await db.query(aql`
       FOR l IN ${linksCol}
-        FILTER l._key == ${id} AND l.owner_id == ${userId}
-        UPDATE l WITH { relationship: ${relationship} } IN ${linksCol}
+        FILTER l._key == ${id} OR l.id == ${id}
+        LET fromDoc = DOCUMENT(l._from)
+        LET toDoc = DOCUMENT(l._to)
+        FILTER l.owner_id == ${userId} OR fromDoc.owner_id == ${userId} OR toDoc.owner_id == ${userId}
+        UPDATE l WITH { relationship: ${cleanRel} } IN ${linksCol}
     `);
   }
 
