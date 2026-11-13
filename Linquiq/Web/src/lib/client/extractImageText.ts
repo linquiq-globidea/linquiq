@@ -105,7 +105,7 @@ function makeResult(
 }
 
 export async function extractImageText(
-  file: File,
+  file: File | Blob,
   onProgress?: (percent: number) => void
 ): Promise<string> {
   const { createWorker } = await import("tesseract.js");
