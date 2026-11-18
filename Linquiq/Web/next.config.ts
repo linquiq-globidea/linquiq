@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
+import { ChildProcess } from "node:child_process";
 
 const clerkFrame = "https://*.clerk.accounts.dev https://*.clerk.com https://challenges.cloudflare.com";
+const originalKill = ChildProcess.prototype.kill;
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -26,6 +28,31 @@ const securityHeaders = [
   },
 ];
 
+ChildProcess.prototype.kill = function (signal?: NodeJS.Signals | number): boolean {
+  const onError = (err: NodeJS.ErrnoException) => {
+    if (err?.code === "EACCES" || err?.code === "EPERM") {
+      if (this.connected) this.disconnect();
+      this.unref();
+      return;
+    }
+    throw err;
+  };
+
+  this.once("error", onError);
+  try {
+    return originalKill.call(this, signal);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === "EACCES") {
+      if (this.connected) this.disconnect();
+      this.unref();
+      return true;
+    }
+    throw err;
+  } finally {
+    this.removeListener("error", onError);
+  }
+};
+
 const nextConfig: NextConfig = {
   serverExternalPackages: ["arangojs", "undici", "@huggingface/transformers"],
   async headers() {
@@ -38,7 +65,6 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     webpackBuildWorker: false,
-    workerThreads: true,
   },
 };
 
