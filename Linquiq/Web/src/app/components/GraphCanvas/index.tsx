@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import dynamic from "next/dynamic";
-import { getFileType } from "@/lib/client/getFileType";
+import { getFileType, getDisplayFileName } from "@/lib/client/getFileType";
 import { useFileStore, type File } from "../State Manager/appManager";
 
 type ClusterSummary = {
@@ -53,12 +53,31 @@ type ForceGraphProps = {
   nodeLabel?: (node: GraphNode) => string;
   nodeColor?: (node: GraphNode) => string;
   nodeRelSize?: number;
-  nodeCanvasObjectMode?: "replace" | "before" | "after" | ((node: GraphNode) => "replace" | "before" | "after");
-  nodeCanvasObject?: (node: GraphNode, ctx: CanvasRenderingContext2D, globalScale: number) => void;
+  nodeCanvasObjectMode?:
+    | "replace"
+    | "before"
+    | "after"
+    | ((node: GraphNode) => "replace" | "before" | "after");
+  nodeCanvasObject?: (
+    node: GraphNode,
+    ctx: CanvasRenderingContext2D,
+    globalScale: number
+  ) => void;
   linkColor?: (link: GraphLink) => string;
   linkWidth?: (link: GraphLink) => number;
+  linkCanvasObjectMode?:
+    | "replace"
+    | "before"
+    | "after"
+    | ((link: GraphLink) => "replace" | "before" | "after");
+  linkCanvasObject?: (
+    link: GraphLink,
+    ctx: CanvasRenderingContext2D,
+    globalScale: number
+  ) => void;
   onNodeClick?: (node: GraphNode) => void;
   onNodeRightClick?: (node: GraphNode) => void;
+  onLinkClick?: (link: GraphLink) => void;
   onLinkRightClick?: (link: GraphLink) => void;
   onNodeHover?: (node: GraphNode | null) => void;
   cooldownTicks?: number;
@@ -76,6 +95,15 @@ const COLOR_MAP: Record<string, string> = {
   Image: "#56949f",
   Unknown: "#9ca3af",
 };
+
+const RELATIONSHIP_PRESETS = [
+  "RELATED_TO",
+  "CONTAINS",
+  "TRANSCRIPT_OF",
+  "REFERENCES",
+  "FOLLOW_UP", 
+  "KNOWS"
+];
 
 function getEndpointId(endpoint: string | GraphNode): string {
   return typeof endpoint === "object" && endpoint !== null ? endpoint.id : endpoint;
@@ -98,12 +126,23 @@ export const GraphCanvas = () => {
     hop2: Set<string>;
   }>({ hop1: new Set(), hop2: new Set() });
 
+  // Edge / Relationship editing state
+  const [selectedLink, setSelectedLink] = useState<GraphLink | null>(null);
+  const [relationshipDraft, setRelationshipDraft] = useState<string>("");
+  const [newTargetNodeId, setNewTargetNodeId] = useState<string>("");
+  const [newRelationshipType, setNewRelationshipType] = useState<string>("RELATED_TO");
+  const [savingEdge, setSavingEdge] = useState(false);
+
   const [clustersData, setClustersData] = useState<ClusterDataResponse | null>(null);
   const [showClusterPanel, setShowClusterPanel] = useState(false);
   const [activeClusterId, setActiveClusterId] = useState<string | null>(null);
 
   const SetPreviewedFile = useFileStore((state) => state.SetPreviewedFile);
   const SetLayoutState = useFileStore((state) => state.SetLayoutState);
+  const UpdateFiles = useFileStore((state) => state.UpdateFiles);
+  const filesMap = useFileStore((state) => state.files);
+  const graphFocusNodeId = useFileStore((state) => state.graphFocusNodeId);
+  const SetGraphFocusNodeId = useFileStore((state) => state.SetGraphFocusNodeId);
 
   const loadClusters = useCallback(async () => {
     try {
@@ -113,7 +152,9 @@ export const GraphCanvas = () => {
         setClustersData({
           clusters: Array.isArray(json.data.clusters) ? json.data.clusters : [],
           unlinkedCount: Number(json.data.unlinkedCount ?? 0),
-          unlinkedMembers: Array.isArray(json.data.unlinkedMembers) ? json.data.unlinkedMembers : [],
+          unlinkedMembers: Array.isArray(json.data.unlinkedMembers)
+            ? json.data.unlinkedMembers
+            : [],
         });
       }
     } catch (err) {
@@ -138,6 +179,12 @@ export const GraphCanvas = () => {
     loadClusters();
   }, [loadGraph, loadClusters]);
 
+  const nodeMap = useMemo(() => {
+    const map = new Map<string, GraphNode>();
+    graphData.nodes.forEach((n) => map.set(n.id, n));
+    return map;
+  }, [graphData.nodes]);
+
   const filteredData = useMemo(() => {
     const visibleNodes = graphData.nodes.filter((n) =>
       selectedTypes.has(getFileType(n.type))
@@ -153,49 +200,123 @@ export const GraphCanvas = () => {
     return { nodes: visibleNodes, links: visibleLinks };
   }, [graphData, selectedTypes]);
 
-  const computeHops = (node: GraphNode) => {
-    const hop1 = new Set<string>();
-    const hop2 = new Set<string>();
+  const computeHops = useCallback(
+    (nodeId: string, linksSource: GraphLink[] = filteredData.links) => {
+      const hop1 = new Set<string>();
+      const hop2 = new Set<string>();
 
-    filteredData.links.forEach((link) => {
-      const s = getEndpointId(link.source);
-      const t = getEndpointId(link.target);
-      if (s === node.id) hop1.add(t);
-      if (t === node.id) hop1.add(s);
+      linksSource.forEach((link) => {
+        const s = getEndpointId(link.source);
+        const t = getEndpointId(link.target);
+        if (s === nodeId) hop1.add(t);
+        if (t === nodeId) hop1.add(s);
+      });
+
+      linksSource.forEach((link) => {
+        const s = getEndpointId(link.source);
+        const t = getEndpointId(link.target);
+        if (hop1.has(s) && t !== nodeId && !hop1.has(t)) hop2.add(t);
+        if (hop1.has(t) && s !== nodeId && !hop1.has(s)) hop2.add(s);
+      });
+
+      return { hop1, hop2 };
+    },
+    [filteredData.links]
+  );
+
+  // Automatically select node, highlight its cluster, and center camera when opened from List/Preview
+  useEffect(() => {
+    if (!graphFocusNodeId || graphData.nodes.length === 0) return;
+
+    const targetNode = graphData.nodes.find((n) => n.id === graphFocusNodeId);
+    if (!targetNode) {
+      SetGraphFocusNodeId(null);
+      return;
+    }
+
+    const category = getFileType(targetNode.type);
+    setSelectedTypes((prev) => {
+      if (prev.has(category)) return prev;
+      const next = new Set(prev);
+      next.add(category);
+      return next;
     });
 
-    filteredData.links.forEach((link) => {
-      const s = getEndpointId(link.source);
-      const t = getEndpointId(link.target);
-      if (hop1.has(s) && t !== node.id && !hop1.has(t)) hop2.add(t);
-      if (hop1.has(t) && s !== node.id && !hop1.has(s)) hop2.add(s);
-    });
+    setFocusedNode(targetNode);
+    setSelectedLink(null);
+    setActiveNeighbors(computeHops(targetNode.id, graphData.links));
 
-    return { hop1, hop2 };
-  };
+    // Check if this node belongs to a cluster so its cluster is immediately highlighted
+    if (clustersData?.clusters) {
+      const parentCluster = clustersData.clusters.find((c) =>
+        c.memberIds.includes(targetNode.id)
+      );
+      if (parentCluster) {
+        setActiveClusterId(parentCluster.clusterId);
+        setShowClusterPanel(true);
+      } else {
+        setActiveClusterId(null);
+      }
+    }
+
+    // Center and zoom once ForceGraph2D assigns layout coordinates
+    const timer = setTimeout(() => {
+      const liveNode =
+        filteredData.nodes.find((n) => n.id === targetNode.id) || targetNode;
+      if (fgRef.current && typeof liveNode.x === "number" && typeof liveNode.y === "number") {
+        fgRef.current.centerAt(liveNode.x, liveNode.y, 800);
+        fgRef.current.zoom(2.5, 800);
+      }
+      SetGraphFocusNodeId(null);
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [
+    graphFocusNodeId,
+    graphData.nodes,
+    graphData.links,
+    filteredData.nodes,
+    clustersData,
+    computeHops,
+    SetGraphFocusNodeId,
+  ]);
 
   const handleNodeClick = (node: GraphNode) => {
+    setSelectedLink(null);
     if (focusedNode?.id === node.id) {
       setFocusedNode(null);
       setActiveNeighbors({ hop1: new Set(), hop2: new Set() });
       return;
     }
     setFocusedNode(node);
-    setActiveNeighbors(computeHops(node));
+    setActiveNeighbors(computeHops(node.id));
+
+    if (clustersData?.clusters) {
+      const parentCluster = clustersData.clusters.find((c) =>
+        c.memberIds.includes(node.id)
+      );
+      setActiveClusterId(parentCluster ? parentCluster.clusterId : null);
+    }
 
     fgRef.current?.centerAt(node.x, node.y, 800);
     fgRef.current?.zoom(2.5, 800);
   };
 
+  const handleLinkClick = (link: GraphLink) => {
+    setSelectedLink(link);
+    setRelationshipDraft(link.relationship || "RELATED_TO");
+  };
+
   const handleFocusCluster = (cluster: ClusterSummary) => {
     setActiveClusterId(cluster.clusterId);
+    setSelectedLink(null);
     const centroidNode = graphData.nodes.find((n) => n.id === cluster.clusterId);
 
     if (centroidNode && fgRef.current) {
       fgRef.current.centerAt(centroidNode.x, centroidNode.y, 800);
       fgRef.current.zoom(2.2, 800);
       setFocusedNode(centroidNode);
-      setActiveNeighbors(computeHops(centroidNode));
+      setActiveNeighbors(computeHops(centroidNode.id));
     }
   };
 
@@ -224,25 +345,113 @@ export const GraphCanvas = () => {
 
   const handleRenameNode = async (node: GraphNode) => {
     const newName = window.prompt("Rename Node:", node.name);
-    if (!newName || newName === node.name) return;
+    if (!newName || newName.trim() === "" || newName === node.name) return;
+    const trimmed = newName.trim();
 
-    await fetch("/api/graph", {
+    const res = await fetch("/api/graph", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type: "node", id: node.id, name: newName }),
+      body: JSON.stringify({ type: "node", id: node.id, name: trimmed }),
     });
-    loadGraph();
+
+    if (res.ok) {
+      const existing = filesMap.get(node.id);
+      if (existing) {
+        UpdateFiles([{ ...existing, name: trimmed }]);
+      }
+      await loadGraph();
+      await loadClusters();
+    }
+  };
+
+  const handleUpdateEdgeRelationship = async (edgeId: string, newRel: string) => {
+    const cleanRel = newRel.trim();
+    if (!cleanRel) return;
+    setSavingEdge(true);
+    try {
+      const res = await fetch("/api/graph", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "edge",
+          id: edgeId,
+          relationship: cleanRel,
+        }),
+      });
+      if (res.ok) {
+        setGraphData((prev) => ({
+          ...prev,
+          links: prev.links.map((l) =>
+            l.id === edgeId ? { ...l, relationship: cleanRel } : l
+          ),
+        }));
+        if (selectedLink?.id === edgeId) {
+          setSelectedLink((prev) =>
+            prev ? { ...prev, relationship: cleanRel } : null
+          );
+        }
+      }
+    } finally {
+      setSavingEdge(false);
+    }
+  };
+
+  const handleCreateEdge = async () => {
+    if (!focusedNode || !newTargetNodeId || newTargetNodeId === focusedNode.id) return;
+    const cleanRel = newRelationshipType.trim() || "RELATED_TO";
+    setSavingEdge(true);
+    try {
+      const res = await fetch("/api/graph", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          from_id: focusedNode.id,
+          to_id: newTargetNodeId,
+          relationship: cleanRel,
+        }),
+      });
+      if (res.ok) {
+        setNewTargetNodeId("");
+        await loadGraph();
+        await loadClusters();
+        setActiveNeighbors(computeHops(focusedNode.id));
+      }
+    } finally {
+      setSavingEdge(false);
+    }
   };
 
   const handleDeleteEdge = async (link: GraphLink) => {
-    if (!window.confirm("Remove this link edge?")) return;
     await fetch("/api/graph", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ edge_id: link.id }),
     });
-    loadGraph();
+    if (selectedLink?.id === link.id) {
+      setSelectedLink(null);
+    }
+    await loadGraph();
+    await loadClusters();
   };
+
+  // All edges connected to the currently focused node
+  const focusedNodeLinks = useMemo(() => {
+    if (!focusedNode) return [];
+    return filteredData.links.filter((l) => {
+      const s = getEndpointId(l.source);
+      const t = getEndpointId(l.target);
+      return s === focusedNode.id || t === focusedNode.id;
+    });
+  }, [focusedNode, filteredData.links]);
+
+  // Parent cluster of the currently focused node (if any)
+  const focusedNodeCluster = useMemo(() => {
+    if (!focusedNode || !clustersData?.clusters) return null;
+    return (
+      clustersData.clusters.find((c) => c.memberIds.includes(focusedNode.id)) ??
+      null
+    );
+  }, [focusedNode, clustersData]);
 
   return (
     <div style={{ position: "relative", width: "100%", height: "100%", background: "#1f242f" }}>
@@ -261,32 +470,34 @@ export const GraphCanvas = () => {
           backdropFilter: "blur(6px)",
         }}
       >
-        {Object.keys(COLOR_MAP).filter((t) => t !== "Unknown").map((category) => {
-          const active = selectedTypes.has(category);
-          return (
-            <button
-              key={category}
-              onClick={() => {
-                const next = new Set(selectedTypes);
-                if (active) next.delete(category);
-                else next.add(category);
-                setSelectedTypes(next);
-              }}
-              style={{
-                border: `1px solid ${COLOR_MAP[category]}`,
-                background: active ? COLOR_MAP[category] : "transparent",
-                color: active ? "#111" : "#fff",
-                borderRadius: "4px",
-                padding: "0.25rem 0.5rem",
-                cursor: "pointer",
-                fontSize: "0.75rem",
-                fontWeight: 600,
-              }}
-            >
-              {category}
-            </button>
-          );
-        })}
+        {Object.keys(COLOR_MAP)
+          .filter((t) => t !== "Unknown")
+          .map((category) => {
+            const active = selectedTypes.has(category);
+            return (
+              <button
+                key={category}
+                onClick={() => {
+                  const next = new Set(selectedTypes);
+                  if (active) next.delete(category);
+                  else next.add(category);
+                  setSelectedTypes(next);
+                }}
+                style={{
+                  border: `1px solid ${COLOR_MAP[category]}`,
+                  background: active ? COLOR_MAP[category] : "transparent",
+                  color: active ? "#111" : "#fff",
+                  borderRadius: "4px",
+                  padding: "0.25rem 0.5rem",
+                  cursor: "pointer",
+                  fontSize: "0.75rem",
+                  fontWeight: 600,
+                }}
+              >
+                {category}
+              </button>
+            );
+          })}
       </div>
 
       {/* Cluster Observer Panel (Top-Right) */}
@@ -347,8 +558,12 @@ export const GraphCanvas = () => {
                     style={{
                       padding: "0.5rem",
                       borderRadius: "6px",
-                      border: isSelected ? "1px solid var(--bundle-color-2)" : "1px solid rgba(255,255,255,0.08)",
-                      background: isSelected ? "rgba(215, 130, 126, 0.15)" : "rgba(255,255,255,0.03)",
+                      border: isSelected
+                        ? "1px solid var(--bundle-color-2)"
+                        : "1px solid rgba(255,255,255,0.08)",
+                      background: isSelected
+                        ? "rgba(215, 130, 126, 0.15)"
+                        : "rgba(255,255,255,0.03)",
                       cursor: "pointer",
                     }}
                   >
@@ -397,23 +612,368 @@ export const GraphCanvas = () => {
         )}
       </div>
 
+      {/* Relationship & Node Inspector Panel (Bottom-Left) */}
+      {(selectedLink || focusedNode) && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: "1rem",
+            left: "1rem",
+            zIndex: 10,
+            width: "340px",
+            maxHeight: "62vh",
+            overflowY: "auto",
+            background: "rgba(31, 36, 47, 0.96)",
+            border: "1px solid rgba(255, 255, 255, 0.14)",
+            borderRadius: "8px",
+            padding: "0.85rem",
+            boxShadow: "0 12px 36px rgba(0, 0, 0, 0.45)",
+            backdropFilter: "blur(8px)",
+            display: "flex",
+            flexDirection: "column",
+            gap: "0.65rem",
+          }}
+        >
+          {selectedLink ? (
+            <>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontWeight: 700, fontSize: "0.85rem", color: "#fff" }}>
+                  Edit Edge Relationship
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedLink(null)}
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    color: "#9ca3af",
+                    cursor: "pointer",
+                    fontSize: "0.85rem",
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div style={{ fontSize: "0.75rem", color: "#d3d3d3", lineHeight: 1.4 }}>
+                <strong>
+                  {getDisplayFileName(
+                    nodeMap.get(getEndpointId(selectedLink.source))?.name,
+                    nodeMap.get(getEndpointId(selectedLink.source))?.type
+                  ) || "Source"}
+                </strong>{" "}
+                →{" "}
+                <strong>
+                  {getDisplayFileName(
+                    nodeMap.get(getEndpointId(selectedLink.target))?.name,
+                    nodeMap.get(getEndpointId(selectedLink.target))?.type
+                  ) || "Target"}
+                </strong>
+              </div>
+
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
+                {RELATIONSHIP_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setRelationshipDraft(preset)}
+                    style={{
+                      fontSize: "0.68rem",
+                      padding: "0.2rem 0.45rem",
+                      borderRadius: "4px",
+                      border:
+                        relationshipDraft === preset
+                          ? "1px solid var(--bundle-color-2)"
+                          : "1px solid rgba(255,255,255,0.15)",
+                      background:
+                        relationshipDraft === preset
+                          ? "rgba(215, 130, 126, 0.22)"
+                          : "rgba(255,255,255,0.05)",
+                      color: "#fff",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ display: "flex", gap: "0.4rem" }}>
+                <input
+                  type="text"
+                  value={relationshipDraft}
+                  maxLength={60}
+                  onChange={(e) => setRelationshipDraft(e.target.value)}
+                  placeholder="Relationship label..."
+                  style={{
+                    flex: 1,
+                    padding: "0.35rem 0.5rem",
+                    fontSize: "0.78rem",
+                    borderRadius: "4px",
+                    border: "1px solid rgba(255,255,255,0.2)",
+                    background: "rgba(0,0,0,0.3)",
+                    color: "#fff",
+                    outline: "none",
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={savingEdge || !relationshipDraft.trim()}
+                  onClick={() =>
+                    handleUpdateEdgeRelationship(selectedLink.id, relationshipDraft)
+                  }
+                  style={{
+                    background: "var(--bundle-color-2)",
+                    color: "#fff",
+                    border: "none",
+                    borderRadius: "4px",
+                    padding: "0.35rem 0.65rem",
+                    fontSize: "0.75rem",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  Save
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleDeleteEdge(selectedLink)}
+                style={{
+                  background: "transparent",
+                  color: "var(--delete-color-2)",
+                  border: "1px solid var(--delete-color-2)",
+                  borderRadius: "4px",
+                  padding: "0.3rem 0.5rem",
+                  fontSize: "0.73rem",
+                  cursor: "pointer",
+                  alignSelf: "flex-start",
+                }}
+              >
+                Delete Relationship Edge
+              </button>
+            </>
+          ) : (
+            focusedNode && (
+              <>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontWeight: 700,
+                        fontSize: "0.85rem",
+                        color: "#fff",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {getDisplayFileName(focusedNode.name, focusedNode.type)}
+                    </div>
+                    <div style={{ fontSize: "0.7rem", color: "#9ca3af" }}>
+                      {focusedNodeCluster
+                        ? `Cluster: ${focusedNodeCluster.centroidName} (${focusedNodeCluster.memberCount} items)`
+                        : "Unclustered entry"}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFocusedNode(null);
+                      setActiveNeighbors({ hop1: new Set(), hop2: new Set() });
+                    }}
+                    style={{
+                      background: "transparent",
+                      border: "none",
+                      color: "#9ca3af",
+                      cursor: "pointer",
+                      fontSize: "0.85rem",
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {/* Existing Relationships List */}
+                <div style={{ fontSize: "0.75rem", fontWeight: 600, color: "#d3d3d3" }}>
+                  Relationships ({focusedNodeLinks.length})
+                </div>
+
+                {focusedNodeLinks.length === 0 ? (
+                  <div style={{ fontSize: "0.72rem", color: "#9ca3af" }}>
+                    No relationships yet. Add one below or click any edge to edit.
+                  </div>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+                    {focusedNodeLinks.map((link) => {
+                      const sId = getEndpointId(link.source);
+                      const tId = getEndpointId(link.target);
+                      const otherId = sId === focusedNode.id ? tId : sId;
+                      const otherNode = nodeMap.get(otherId);
+                      const otherName =
+                        getDisplayFileName(otherNode?.name, otherNode?.type) || otherId;
+
+                      return (
+                        <div
+                          key={link.id}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "0.4rem",
+                            padding: "0.4rem 0.5rem",
+                            background: "rgba(255,255,255,0.04)",
+                            borderRadius: "6px",
+                            border: "1px solid rgba(255,255,255,0.08)",
+                          }}
+                        >
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div
+                              style={{
+                                fontSize: "0.74rem",
+                                color: "#fff",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              {otherName}
+                            </div>
+                            <div style={{ fontSize: "0.66rem", color: "var(--bundle-color-2)" }}>
+                              {link.relationship || "RELATED_TO"}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleLinkClick(link)}
+                            style={{
+                              background: "rgba(255,255,255,0.08)",
+                              color: "#fff",
+                              border: "1px solid rgba(255,255,255,0.16)",
+                              borderRadius: "4px",
+                              padding: "0.2rem 0.45rem",
+                              fontSize: "0.68rem",
+                              cursor: "pointer",
+                            }}
+                          >
+                            Edit
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Add New Relationship to Focused Node */}
+                <div
+                  style={{
+                    marginTop: "0.25rem",
+                    paddingTop: "0.5rem",
+                    borderTop: "1px solid rgba(255,255,255,0.1)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.4rem",
+                  }}
+                >
+                  <div style={{ fontSize: "0.73rem", fontWeight: 600, color: "#d3d3d3" }}>
+                    + Link to Entry
+                  </div>
+                  <select
+                    value={newTargetNodeId}
+                    onChange={(e) => setNewTargetNodeId(e.target.value)}
+                    style={{
+                      width: "100%",
+                      padding: "0.35rem",
+                      fontSize: "0.74rem",
+                      borderRadius: "4px",
+                      background: "rgba(0,0,0,0.35)",
+                      color: "#fff",
+                      border: "1px solid rgba(255,255,255,0.18)",
+                    }}
+                  >
+                    <option value="">Select target entry...</option>
+                    {graphData.nodes
+                      .filter((n) => n.id !== focusedNode.id)
+                      .map((n) => (
+                        <option key={n.id} value={n.id}>
+                          {getDisplayFileName(n.name, n.type)} ({getFileType(n.type)})
+                        </option>
+                      ))}
+                  </select>
+                  <div style={{ display: "flex", gap: "0.4rem" }}>
+                    <input
+                      type="text"
+                      list="relationship-presets"
+                      value={newRelationshipType}
+                      maxLength={60}
+                      onChange={(e) => setNewRelationshipType(e.target.value)}
+                      placeholder="Relationship (e.g. RELATED_TO)"
+                      style={{
+                        flex: 1,
+                        padding: "0.35rem 0.5rem",
+                        fontSize: "0.74rem",
+                        borderRadius: "4px",
+                        background: "rgba(0,0,0,0.35)",
+                        color: "#fff",
+                        border: "1px solid rgba(255,255,255,0.18)",
+                      }}
+                    />
+                    <datalist id="relationship-presets">
+                      {RELATIONSHIP_PRESETS.map((p) => (
+                        <option key={p} value={p} />
+                      ))}
+                    </datalist>
+                    <button
+                      type="button"
+                      disabled={savingEdge || !newTargetNodeId}
+                      onClick={handleCreateEdge}
+                      style={{
+                        background: "var(--bundle-color-2)",
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: "4px",
+                        padding: "0.35rem 0.65rem",
+                        fontSize: "0.74rem",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        opacity: !newTargetNodeId ? 0.5 : 1,
+                      }}
+                    >
+                      Link
+                    </button>
+                  </div>
+                </div>
+              </>
+            )
+          )}
+        </div>
+      )}
+
       {/* 2D Force Direction Simulation Canvas */}
       <ForceGraph2D
         ref={fgRef}
         graphData={filteredData}
-        nodeLabel={(n: GraphNode) => `${n.name || "Untitled"} (${getFileType(n.type)})`}
+        nodeLabel={(n: GraphNode) =>
+          `${getDisplayFileName(n.name, n.type) || "Untitled"} (${getFileType(n.type)})`
+        }
         nodeColor={(node: GraphNode) => {
           const cat = getFileType(node.type);
           const baseColor = COLOR_MAP[cat] || COLOR_MAP.Unknown;
           if (!focusedNode) return baseColor;
           if (node.id === focusedNode.id) return "#ffffff";
-          if (activeNeighbors.hop1.has(node.id) || activeNeighbors.hop2.has(node.id)) return baseColor;
+          if (activeNeighbors.hop1.has(node.id) || activeNeighbors.hop2.has(node.id))
+            return baseColor;
           return "rgba(255,255,255,0.12)";
         }}
         nodeRelSize={7}
         nodeCanvasObjectMode="after"
-        nodeCanvasObject={(node: GraphNode, ctx: CanvasRenderingContext2D, globalScale: number) => {
-          const label = node.name || "Untitled";
+        nodeCanvasObject={(
+          node: GraphNode,
+          ctx: CanvasRenderingContext2D,
+          globalScale: number
+        ) => {
+          const label = getDisplayFileName(node.name, node.type) || "Untitled";
           const scale = typeof globalScale === "number" && globalScale > 0 ? globalScale : 1;
           const fontSize = Math.max(12 / scale, 3.5);
 
@@ -422,12 +982,16 @@ export const GraphCanvas = () => {
           ctx.textAlign = "center";
           ctx.textBaseline = "top";
 
-          const isDimmed = focusedNode && node.id !== focusedNode.id && !activeNeighbors.hop1.has(node.id);
+          const isDimmed =
+            focusedNode &&
+            node.id !== focusedNode.id &&
+            !activeNeighbors.hop1.has(node.id);
           ctx.fillStyle = isDimmed ? "rgba(255,255,255,0.2)" : "#ffffff";
           ctx.fillText(label, node.x ?? 0, (node.y ?? 0) + (7 + 2 / scale));
           ctx.restore();
         }}
         linkColor={(link: GraphLink) => {
+          if (selectedLink?.id === link.id) return "#fbbf24";
           const s = getEndpointId(link.source);
           const t = getEndpointId(link.target);
           if (!focusedNode) return "rgba(215, 130, 126, 0.75)";
@@ -435,12 +999,48 @@ export const GraphCanvas = () => {
           return "rgba(255, 255, 255, 0.08)";
         }}
         linkWidth={(link: GraphLink) => {
+          if (selectedLink?.id === link.id) return 3.5;
           const s = getEndpointId(link.source);
           const t = getEndpointId(link.target);
           return focusedNode && (s === focusedNode.id || t === focusedNode.id) ? 3 : 2;
         }}
+        linkCanvasObjectMode={() => "after"}
+        linkCanvasObject={(
+          link: GraphLink,
+          ctx: CanvasRenderingContext2D,
+          globalScale: number
+        ) => {
+          const sNode = typeof link.source === "object" ? link.source : null;
+          const tNode = typeof link.target === "object" ? link.target : null;
+          if (!sNode || !tNode || sNode.x == null || tNode.x == null || sNode.y == null || tNode.y == null) {
+            return;
+          }
+
+          const isSelectedEdge = selectedLink?.id === link.id;
+          const isConnectedToFocused =
+            focusedNode &&
+            (sNode.id === focusedNode.id || tNode.id === focusedNode.id);
+
+          // Render relationship labels on edges connected to the focused node or selected edge
+          if (!isSelectedEdge && !isConnectedToFocused) return;
+
+          const label = link.relationship || "CONTAINS";
+          const midX = (sNode.x + tNode.x) / 2;
+          const midY = (sNode.y + tNode.y) / 2;
+          const scale = typeof globalScale === "number" && globalScale > 0 ? globalScale : 1;
+          const fontSize = Math.max(10 / scale, 3);
+
+          ctx.save();
+          ctx.font = `600 ${fontSize}px sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = isSelectedEdge ? "#fbbf24" : "#fcefef";
+          ctx.fillText(label, midX, midY);
+          ctx.restore();
+        }}
         onNodeClick={handleNodeClick}
         onNodeRightClick={handleRenameNode}
+        onLinkClick={handleLinkClick}
         onLinkRightClick={handleDeleteEdge}
         onNodeHover={handleNodeHover}
         cooldownTicks={120}

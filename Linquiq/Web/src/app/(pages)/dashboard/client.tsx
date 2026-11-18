@@ -13,7 +13,7 @@ import UploadArea from "@/app/components/Uploads/UploadArea"
 import { TextEditor } from "@/app/components/TextEditor"
 import { FileType } from "@/app/components/TypeTags"
 import { DeleteButton } from "@/app/components/DeleteButton"
-import { PencilLine, Upload, X, SquareArrowOutUpRight } from "lucide-react"
+import { PencilLine, Upload, X, SquareArrowOutUpRight, Network } from "lucide-react"
 import { getDisplayFileName } from "@/lib/client/getFileType"
 import { GraphCanvas } from "@/app/components/GraphCanvas";
 
@@ -22,9 +22,12 @@ export const Dashboard = ({}) => {
     const setLayoutState = useFileStore((state)=>state.SetLayoutState)
     const previewedFile = useFileStore((state)=>state.previewedFile)
     const [uploadPopupOpen, setUploadPopupOpen] = useState(false)
-    const [viewMode, setViewMode] = useState<"list" | "graph">("list");
+    // const [viewMode, setViewMode] = useState<"list" | "graph">("list");
+    const viewMode = useFileStore((state) => state.viewMode)
+    const setViewMode = useFileStore((state) => state.SetViewMode)
     const editingFile = useFileStore((state) => state.editingFile)
     const SetEditingFile = useFileStore((state) => state.SetEditingFile)
+    const openInGraph = useFileStore((state) => state.openInGraph)
 
     const heightOfDock = "5.5%";
     const heightOfTopBar = "3%";
@@ -93,7 +96,7 @@ export const Dashboard = ({}) => {
                                 <DashboardFilterButton />
                                 <button
                                     type="button"
-                                    onClick={() => setViewMode((m) => (m === "list" ? "graph" : "list"))}
+                                    onClick={() => setViewMode(viewMode === "list" ? "graph" : "list")}
                                     style={{
                                         background: "var(--accent-color)",
                                         color: "var(--foreground)",
@@ -248,6 +251,20 @@ export const Dashboard = ({}) => {
                                 </button>
                             </div>
                             <div style={{display : "flex", flexDirection : "column", gap : "0.5rem"}}>
+                                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+                                    {FileType(previewedFile?.type, true, false)}
+                                    {previewedFile?.id && (
+                                        <button
+                                            type="button"
+                                            className="file-item-action"
+                                            onClick={() => openInGraph(previewedFile.id)}
+                                            title="Open and focus this entry in Graph View"
+                                        >
+                                            <Network size={13} strokeWidth={2.25} aria-hidden />
+                                            <span>Open in Graph</span>
+                                        </button>
+                                    )}
+                                </div>
                                 {FileType(previewedFile?.type, true, false)}
                                 <span title={previewedFile?.id}><span style={{fontWeight : "bold"}}>File ID:</span> {previewedFile?.id}</span>
                                 <span
