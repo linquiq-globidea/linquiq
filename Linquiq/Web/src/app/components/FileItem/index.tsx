@@ -4,7 +4,7 @@ import type { File } from "../State Manager/appManager"
 import { useFileStore } from "../State Manager/appManager"
 import { FileType } from "../TypeTags"
 import { getDisplayFileName, getFileType } from "@/lib/client/getFileType"
-import { SquareArrowOutUpRight, Eye, Copy, Check, Pencil, PencilLine, X } from "lucide-react"
+import { SquareArrowOutUpRight, Eye, Copy, Check, Pencil, PencilLine, X, Network } from "lucide-react"
 
 export type FileItemCheckboxPayload = {
     fileId: string
@@ -53,6 +53,7 @@ export const FileItem = ({
     const editingFile = useFileStore((state) => state.editingFile)
     const SetEditingFile = useFileStore((state) => state.SetEditingFile)
     const renameFile = useFileStore((state) => state.renameFile)
+    const openInGraph = useFileStore((state) => state.openInGraph)
 
     const peekOpenForThisFile = layoutState === 1 && previewedFile?.id === file.id
     const editorOpenForThisFile = layoutState === 2 && editingFile?.id === file.id
@@ -154,6 +155,18 @@ export const FileItem = ({
                     }}
                 >
                     <div className="file-item-actions" role="group" aria-label="File actions">
+                        <button
+                            type="button"
+                            className="file-item-action"
+                            title="Open in Graph View and locate cluster"
+                            aria-label={`Open ${displayName} in Graph View`}
+                            onClick={(e) => {
+                                e.stopPropagation()
+                                openInGraph(file.id)
+                            }}>
+                            <span>Graph</span>
+                            <Network size={13} strokeWidth={2.25} aria-hidden />
+                        </button>
                         <button
                             type="button"
                             className="file-item-action"
