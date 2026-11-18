@@ -22,9 +22,47 @@ export async function GET(
 
   const { file_id } = await params;
   const fileData = await getFileDataForUser(file_id, userId);
-  if (!fileData?.file_id) {
-    return NextResponse.json({ message: "File not found" }, { status: 404 });
-  }
+  if (!fileData) {
+    return NextResponse.json(
+        { message: "File not found" },
+        { status: 404 }
+    );
+}
+
+// Notes created from OCR or transcription store their text in ArangoDB.
+if (!fileData.file_id) {
+    const content = (
+        fileData as typeof fileData & { content?: unknown }
+    ).content;
+
+    if (
+        String(fileData.type).toLowerCase() !== "note" ||
+        typeof content !== "string"
+    ) {
+        return NextResponse.json(
+            { message: "File not found" },
+            { status: 404 }
+        );
+    }
+
+    // Escape HTML and preserve line breaks for the existing note preview.
+    const safeHtml = content
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;")
+        .replace(/\r\n|\r|\n/g, "<br />");
+
+    return new NextResponse(safeHtml, {
+        status: 200,
+        headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    });
+}
 
   const safeName = safeContentDispositionFilename(fileData.name);
   const fallbackMime = mimeForFileName(fileData.name) || "application/octet-stream";

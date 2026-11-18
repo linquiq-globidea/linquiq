@@ -26,22 +26,25 @@
     "expo-blur": "~58.0.5",
     "expo-camera": "~58.0.12",
     "expo-crypto": "~58.0.7",
+    "expo-dev-client": "~58.0.18",
     "expo-document-picker": "~58.0.4",
     "expo-file-system": "~58.0.11",
     "expo-image-manipulator": "~58.0.15",
     "expo-image-picker": "~58.0.10",
     "expo-intent-launcher": "~58.0.3",
+    "expo-linking": "~58.0.16",
     "expo-module-scripts": "^5.0.7",
     "expo-secure-store": "~58.0.2",
     "expo-splash-screen": "~58.0.11",
     "expo-sqlite": "~58.0.14",
     "expo-status-bar": "~58.0.4",
+    "expo-text-extractor": "^2.0.0",
     "expo-video": "~58.0.12",
     "expo-web-browser": "~58.0.6",
     "nativewind": "^4.2.1",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "react-native": "0.88.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.1",
     "react-native-gesture-handler": "~3.3.0",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.10.1",
@@ -63,12 +66,12 @@
     "jest": "^30.5.2",
     "jest-expo": "~58.0.12",
     "react-native-dotenv": "^3.4.11",
-    "react-test-renderer": "^19.3.1",
+    "react-test-renderer": "19.3.0",
     "typescript": "~6.0.3"
   },
   "jest": {
     "preset": "jest-expo",
-    "moduleNameMapper": { 
+    "moduleNameMapper": {
       "\\.bin$": "<rootDir>/__mocks__/fileMock.js"
     },
     "transformIgnorePatterns": [
