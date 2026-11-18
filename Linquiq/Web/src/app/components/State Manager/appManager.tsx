@@ -57,6 +57,11 @@ interface FileManagerState {
     SetEditingFile: (file: File | undefined) => void,
     renameFile: (fileId: string, newName: string) => Promise<boolean>,
     updateTextFile: (fileId: string, content: string, newName?: string) => Promise<boolean>,
+    viewMode: "list" | "graph",
+    SetViewMode: (mode: "list" | "graph") => void,
+    graphFocusNodeId: string | null,
+    SetGraphFocusNodeId: (nodeId: string | null) => void,
+    openInGraph: (nodeId: string) => void,
 }
 
 type UploadJob = {
@@ -557,5 +562,15 @@ export const useFileStore = create<FileManagerState>()((set, get) => ({
             SetError(error instanceof Error ? error.message : "Failed to save note");
             return false;
         }
-    }
+    },
+
+    viewMode: "list",
+        SetViewMode: (mode) => set({ viewMode: mode }),
+        graphFocusNodeId: null,
+        SetGraphFocusNodeId: (nodeId) => set({ graphFocusNodeId: nodeId }),
+        openInGraph: (nodeId) =>
+            set({
+                viewMode: "graph",
+                graphFocusNodeId: nodeId,
+            }),
 }));

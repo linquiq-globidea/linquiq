@@ -174,7 +174,7 @@ a {
   /* checkbox + View (actions) + When + Type + Who + What — View needs a real min so Open/Peek never spills into When */
   grid-template-columns:
       4.5rem
-      minmax(14.5rem, 1.25fr)
+      minmax(17.5rem, 1.45fr)
       minmax(7.5rem, 1.1fr)
       minmax(0, 1fr)
       minmax(0, 1fr)
