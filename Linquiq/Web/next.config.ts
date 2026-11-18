@@ -36,6 +36,10 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  experimental: {
+    webpackBuildWorker: false,
+    workerThreads: true,
+  },
 };
 
 export default nextConfig;
