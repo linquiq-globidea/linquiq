@@ -11,6 +11,7 @@ import { sanitizeHtml } from "@/lib/client/sanitizeHtml";
 import { PrivateDocumentPreview } from "@/app/components/Preview/PrivateDocumentPreview";
 import { privateFileSrc } from "@/lib/client/privateFileSrc";
 import { TranscribeButton } from "@/app/components/TranscribeButton";
+import { QrLinks } from "@/app/components/QrLinks"; 
 import { SuggestedLinks } from "@/app/components/Preview/SuggestedLinks";
 
 const NoteView = ({fileUrl}: {fileUrl: string}) => {
@@ -117,12 +118,20 @@ export const Preview = () => {
 
             case "Image" : {
                 return (
-                    <img src={mediaSrc} alt="" style={{
+                    <div style={{
                         width : "100%",
-                        borderRadius : "var(--border-rad)",
-                        objectFit : "contain",
-                        objectPosition : "center",
-                    }} />
+                        display : "flex",
+                        flexDirection : "column",
+                        gap : "1rem",
+                    }}>
+                        <img src={mediaSrc} alt="" style={{
+                            width : "100%",
+                            borderRadius : "var(--border-rad)",
+                            objectFit : "contain",
+                            objectPosition : "center",
+                        }} />
+                        <QrLinks imageSrc={mediaSrc!} />
+                    </div>
                 )
             }
 
