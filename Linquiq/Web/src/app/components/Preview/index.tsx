@@ -12,6 +12,7 @@ import { PrivateDocumentPreview } from "@/app/components/Preview/PrivateDocument
 import { privateFileSrc } from "@/lib/client/privateFileSrc";
 import { TranscribeButton } from "@/app/components/TranscribeButton";
 import { OcrButton } from "@/app/components/OcrButton";
+import { QrLinks } from "@/app/components/QrLinks"; 
 import { SuggestedLinks } from "@/app/components/Preview/SuggestedLinks";
 
 const NoteView = ({fileUrl}: {fileUrl: string}) => {
@@ -119,10 +120,10 @@ export const Preview = () => {
             case "Image" : {
                 return (
                     <div style={{
-                        width: "100%",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "1rem",
+                        width : "100%",
+                        display : "flex",
+                        flexDirection : "column",
+                        gap : "1rem",
                     }}>
                         <img src={mediaSrc} alt="" style={{
                             width : "100%",
@@ -136,6 +137,7 @@ export const Preview = () => {
                             fileUrl={mediaSrc!}
                             fileName={previewedFile?.name}
                         />
+                        <QrLinks imageSrc={mediaSrc!} />
                     </div>
                 )
             }
