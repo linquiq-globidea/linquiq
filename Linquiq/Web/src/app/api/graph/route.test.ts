@@ -100,4 +100,71 @@ describe("/api/graph", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ okay: true });
   });
+
+  it("GET ?clusters=true returns observed AQL clusters and unlinked members", async () => {
+    const clusterPayload = {
+      clusters: [{ clusterId: "linq-1", centroidName: "Expo", memberCount: 2 }],
+      unlinkedCount: 1,
+      unlinkedMembers: [{ id: "n3", name: "Orphan.txt", type: "txt" }],
+    };
+    vi.mocked(db.query).mockResolvedValueOnce({
+      next: vi.fn().mockResolvedValue(clusterPayload),
+    } as unknown as QueryResult);
+
+    const res = await GET(new NextRequest("http://localhost:3000/api/graph?clusters=true"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ data: clusterPayload });
+  });
+
+  it("GET ?rootKey=... performs 1-2 hop traversal from the root node", async () => {
+    const traversalPayload = {
+      root: { id: "n1", name: "Root.txt", type: "txt" },
+      neighbors: [{ vertex: { id: "n2", name: "Neighbor.txt", type: "txt" }, hop: 1 }],
+    };
+    vi.mocked(db.query).mockResolvedValueOnce({
+      next: vi.fn().mockResolvedValue(traversalPayload),
+    } as unknown as QueryResult);
+
+    const res = await GET(new NextRequest("http://localhost:3000/api/graph?rootKey=n1&depth=2"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ data: traversalPayload });
+  });
+
+  it("POST creates/upserts an edge when user owns both endpoints", async () => {
+    vi.mocked(db.query)
+      .mockResolvedValueOnce({ next: vi.fn().mockResolvedValue(2) } as unknown as QueryResult)
+      .mockResolvedValueOnce({
+        next: vi.fn().mockResolvedValue({ _key: "e1", from_id: "n1", to_id: "n2", relationship: "REFERENCES" }),
+      } as unknown as QueryResult);
+
+    const req = new NextRequest("http://localhost:3000/api/graph", {
+      method: "POST",
+      body: JSON.stringify({ from_id: "n1", to_id: "n2", relationship: "REFERENCES" }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(201);
+    expect((await res.json()).okay).toBe(true);
+  });
+
+  it("PATCH updates node name and edge relationship labels", async () => {
+    vi.mocked(db.query).mockResolvedValue({} as unknown as QueryResult);
+
+    const nodeRes = await PATCH(
+      new NextRequest("http://localhost:3000/api/graph", {
+        method: "PATCH",
+        body: JSON.stringify({ type: "node", id: "n1", name: "Renamed Node" }),
+      })
+    );
+    expect(nodeRes.status).toBe(200);
+
+    const edgeRes = await PATCH(
+      new NextRequest("http://localhost:3000/api/graph", {
+        method: "PATCH",
+        body: JSON.stringify({ type: "edge", id: "e1", relationship: "FOLLOW_UP" }),
+      })
+    );
+    expect(edgeRes.status).toBe(200);
+    expect(db.query).toHaveBeenCalledTimes(2);
+  });
 });

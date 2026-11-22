@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST, DELETE } from "./route";
 import { db } from "@/db";
-import { getAuthedUserId } from "@/lib/server/getAuthedUserId";
 import { isFileOwner } from "@/lib/server/getFileOwnership";
 
 vi.mock("@/lib/server/getAuthedUserId", () => ({
