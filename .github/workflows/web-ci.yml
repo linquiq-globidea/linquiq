@@ -30,6 +30,7 @@ jobs:
 
       - run: npm ci
       - run: npm install --no-save @rollup/rollup-linux-x64-gnu
+      - run: npm install --no-save --include=optional sharp
 
       - run: npm run lint
 
