@@ -1,6 +1,6 @@
 import { logSafeError } from "@/lib/safeLog";
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
+import { getAuthedUserId } from "@/lib/server/getAuthedUserId";
 import { GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { s3Client, bucketName } from "@/lib/server/s3/module.s3client";
 import { getFileDataForUser } from "@/lib/server/getFileData";
@@ -15,16 +15,54 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ file_id: string }> }
 ) {
-  const { userId } = await auth();
+  const userId = await getAuthedUserId(_request);
   if (!userId) {
     return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
   }
 
   const { file_id } = await params;
   const fileData = await getFileDataForUser(file_id, userId);
-  if (!fileData?.file_id) {
-    return NextResponse.json({ message: "File not found" }, { status: 404 });
-  }
+  if (!fileData) {
+    return NextResponse.json(
+        { message: "File not found" },
+        { status: 404 }
+    );
+}
+
+// Notes created from OCR or transcription store their text in ArangoDB.
+if (!fileData.file_id) {
+    const content = (
+        fileData as typeof fileData & { content?: unknown }
+    ).content;
+
+    if (
+        String(fileData.type).toLowerCase() !== "note" ||
+        typeof content !== "string"
+    ) {
+        return NextResponse.json(
+            { message: "File not found" },
+            { status: 404 }
+        );
+    }
+
+    // Escape HTML and preserve line breaks for the existing note preview.
+    const safeHtml = content
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;")
+        .replace(/\r\n|\r|\n/g, "<br />");
+
+    return new NextResponse(safeHtml, {
+        status: 200,
+        headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    });
+}
 
   const safeName = safeContentDispositionFilename(fileData.name);
   const fallbackMime = mimeForFileName(fileData.name) || "application/octet-stream";
@@ -62,7 +100,7 @@ export async function GET(
         "Content-Type": contentType,
         "Content-Length": String(bytes.byteLength),
         "Content-Disposition": `inline; filename="${safeName}"`,
-        "Cache-Control": "private, max-age=60",
+        "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },
     });

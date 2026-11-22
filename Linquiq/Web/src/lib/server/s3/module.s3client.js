@@ -13,6 +13,7 @@ const s3Client = (() => {
                 secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
             },
             region: bucketRegion,
+            requestChecksumCalculation: "WHEN_REQUIRED",
         });
     } catch (error) {
         console.error("Error creating S3 client:", error?.message ?? "unknown");

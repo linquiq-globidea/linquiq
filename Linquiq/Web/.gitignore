@@ -53,3 +53,7 @@ backup-good.sql
 
 # arangodb 
 arangodb_data/
+
+# test results
+playwright-report/** 
+test-results/**

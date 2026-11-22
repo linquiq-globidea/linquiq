@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { decodeAudioForTransformers } from "@/lib/client/decodeAudio";
 import { Button, CircularProgress, Typography, Box } from "@mui/material";
 import { useFileStore, type File } from "@/app/components/State Manager/appManager";
-import createLinq from "@/lib/server/Linq/createLinq";
 
 export const TranscribeButton = ({ fileUrl, fileId }: { fileUrl: string; fileId: string }) => {
     const router = useRouter();
@@ -87,8 +86,22 @@ export const TranscribeButton = ({ fileUrl, fileId }: { fileUrl: string; fileId:
                 newTranscriptId = newTranscriptId.split('/').pop();
             }
 
-            // Call Server Action to group the original audio and the transcript together
-            const created = await createLinq([fileId, newTranscriptId], "Audio Transcription");
+            const connectRes = await fetch('/api/files/connect', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    file_ids: [fileId, newTranscriptId],
+                    name: "Audio Transcription"
+                })
+            });
+            
+            if (!connectRes.ok) {
+                const errData = await connectRes.json().catch(() => ({}));
+                throw new Error(`Connect Error: ${errData.message || connectRes.statusText}`);
+            }
+            
+            const connectData = await connectRes.json();
+            const created = connectData.data;
 
             // Directly link audio and transcript
             await fetch('/api/files/link', {

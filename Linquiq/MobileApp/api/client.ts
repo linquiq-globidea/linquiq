@@ -3,7 +3,8 @@
  * `www.linquiq.com`, and iOS URLSession drops `Authorization` across that origin
  * change — so the retried request arrives unauthenticated and the API returns 401.
  */
-export const API_BASE = "http://192.168.1.243:3000";// Production (no trailing slash)
+// export const API_BASE = "https://linquiq.com"; // Production (no trailing slash)
+export const API_BASE = "http://localhost:3000";
 
 /** Ceiling for any single API call so a stalled request can't wedge sync forever. */
 const REQUEST_TIMEOUT_MS = 30_000;
