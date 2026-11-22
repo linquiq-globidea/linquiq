@@ -1,6 +1,6 @@
 import { logSafeError } from "@/lib/safeLog";
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
+import { getAuthedUserId } from "@/lib/server/getAuthedUserId";
 import { GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { s3Client, bucketName } from "@/lib/server/s3/module.s3client";
 import { getFileDataForUser } from "@/lib/server/getFileData";
@@ -15,7 +15,7 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ file_id: string }> }
 ) {
-  const { userId } = await auth();
+  const userId = await getAuthedUserId(_request);
   if (!userId) {
     return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
   }

@@ -85,11 +85,11 @@ jobs:
     needs: release
     runs-on: arc-runner-cse120
     if: ${{ needs.release.outputs.released == 'true' }}
-
+    
     env:
       REGISTRY: ghcr.io
       IMAGE_NAME: ${{ github.repository }}-web
-
+    
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -125,7 +125,7 @@ jobs:
     needs: release
     runs-on: arc-runner-cse120
     if: ${{ needs.release.outputs.released == 'true' }}
-
+    
     steps:
       - name: Checkout
         uses: actions/checkout@v4

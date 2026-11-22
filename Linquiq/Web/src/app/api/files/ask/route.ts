@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
             FILTER IS_ARRAY(e.embedding) AND LENGTH(e.embedding) == 384
             LET score = COSINE_SIMILARITY(e.embedding, ${queryVector})
             
-            FILTER score > 0.60
+            FILTER score > 0.65
             SORT score DESC
             LIMIT 3
 

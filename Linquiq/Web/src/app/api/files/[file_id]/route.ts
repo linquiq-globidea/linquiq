@@ -38,7 +38,7 @@ export async function GET(
             id: fileData.id, 
             file_id: fileData.file_id!, 
             type: fileData.type
-        }, false);
+        }, false, userId);
 
     return NextResponse.json({ "message": "Success", "Parent": fileData, "Linked": fileUrl }, { status: 200 });
 }

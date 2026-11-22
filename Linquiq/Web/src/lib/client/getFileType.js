@@ -12,7 +12,7 @@ export const getFileType = (fileType) => {
     const raw = String(fileType).toLowerCase();
     if (isLinqType(raw)) return "Linq";
     if (["jpg", "jpeg", "png", "gif", "webp"].includes(raw)) return "Image";
-    if (["mp4", "webm", "ogg", "mp3", "wav"].includes(raw)) return "Recording";
+    if (["mp4", "webm", "ogg", "mp3", "m4a", "wav"].includes(raw)) return "Recording";
     if (["pdf", "doc", "docx", "xls", "xlsx", "pptx"].includes(raw))
         return "Document";
     if (["txt", "text", "md", "note"].includes(raw)) return "Note";

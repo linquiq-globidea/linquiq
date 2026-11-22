@@ -71,7 +71,7 @@ export async function GET(request: NextRequest) {
 
                     LET finalScore = MAX([selfScore, bestLink.score])
 
-                    FILTER finalScore > 0.4 
+                    FILTER finalScore > 0.5
                     SORT finalScore DESC
                     LIMIT 15 
 
