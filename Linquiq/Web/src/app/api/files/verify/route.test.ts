@@ -145,7 +145,7 @@ describe("POST /api/files/verify", () => {
       }
       return {} as never;
     });
-    vi.mocked(assertCanAddFiles).mockRejectedValueOnce(new QuotaExceededError("storage"));
+    vi.mocked(assertCanAddFiles).mockRejectedValueOnce(new QuotaExceededError());
 
     const req = new NextRequest("http://localhost:3000/api/files/verify", {
       method: "POST",
