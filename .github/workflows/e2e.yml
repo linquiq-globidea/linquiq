@@ -20,19 +20,6 @@ jobs:
   e2e-tests:
     runs-on: arc-runner-cse120
     timeout-minutes: 60
-    
-    # Required services for the e2e backend
-    services:
-      arangodb:
-        image: arangodb:latest
-        env:
-          ARANGO_ROOT_PASSWORD: 1234
-        ports:
-          - 8530:8529
-      redis:
-        image: redis:latest
-        ports:
-          - 6379:6379
 
     steps:
       - uses: actions/checkout@v4
