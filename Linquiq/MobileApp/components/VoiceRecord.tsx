@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Platform, Alert } from "react-native";
+import { requireOptionalNativeModule } from "expo";
 import { useAudioRecorder, AudioModule, RecordingPresets } from "expo-audio";
 import { initWhisper } from 'whisper.rn';
 import { formatDateTime } from "../utils/helpers";
@@ -59,6 +60,11 @@ function buildUniqueMp3Name(now = new Date()) {
   return `voice_${yyyy}-${mm}-${dd}_${hh}-${mi}-${ss}_${sid}${ext}`;
 }
 
+type NativeVoiceRecorder = {
+  startRecording(): Promise<string>;
+  stopRecording(): Promise<string>;
+};
+
 export const useVoiceRecord = ({
   onRecordingSaved,
   defaultFiles,
@@ -100,6 +106,9 @@ export const useVoiceRecord = ({
     },
   })
   
+  const nativeRecorderRef = useRef<NativeVoiceRecorder | null>(null);
+  const activeRecorderRef = useRef<"native" | "expo" | null>(null);
+  const recordingStartedAtRef = useRef<number | null>(null);
   const isPreparingRef = useRef<boolean>(false);
   const countdownIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -131,9 +140,11 @@ export const useVoiceRecord = ({
 
   const startRecordingAsync = async () => {
     if (isAudioRequesting || isRecordingActive || isPreparingRef.current) return;
+
     setIsAudioRequesting(true);
     isPreparingRef.current = true;
     const t = track("START RECORDING");
+
     try {
       const allowed = await ensureMicrophonePermission();
       if (!allowed) {
@@ -141,24 +152,60 @@ export const useVoiceRecord = ({
         Alert.alert("Permission required", "Microphone permission is needed to record audio.");
         return;
       }
+
       t.step("microphone allowed");
 
-      await enterRecordingAudioMode();
-t.step("audio session ready");
+      let startedNative = false;
 
-// Prepare the recorder before starting
-await audioRecorder.prepareToRecordAsync();
-t.step("recorder prepared");
+      if (Platform.OS === "ios") {
+        try {
+          const native = requireOptionalNativeModule(
+            "LinquiqNoiseSuppression"
+          ) as NativeVoiceRecorder | null;
 
-await audioRecorder.record();
-      t.step("recorder prepared");
+          if (native) {
+            await native.startRecording();
+            nativeRecorderRef.current = native;
+            activeRecorderRef.current = "native";
+            startedNative = true;
+            t.step("Apple voice processing enabled");
+          } else {
+            console.warn("[VoiceRecord] Native noise suppression unavailable; using expo-audio");
+          }
+        } catch (nativeError) {
+          logSafeWarn("Noise suppression start failed; using expo-audio", nativeError);
+        }
+      }
 
+      if (!startedNative) {
+        await enterRecordingAudioMode();
+        t.step("audio session ready");
+
+        await audioRecorder.prepareToRecordAsync();
+        t.step("recorder prepared");
+
+        await audioRecorder.record();
+        activeRecorderRef.current = "expo";
+      }
+
+      recordingStartedAtRef.current = Date.now();
       setRecordingElapsed(0);
       setIsRecordingActive(true);
-      t.done("now recording");
+      t.done(startedNative ? "recording with noise suppression" : "recording with expo-audio");
     } catch (err) {
       t.fail("could not start", err);
       logSafeError("Failed to start recording", err);
+
+      if (nativeRecorderRef.current) {
+        try {
+          await nativeRecorderRef.current.stopRecording();
+        } catch {}
+      }
+
+      nativeRecorderRef.current = null;
+      activeRecorderRef.current = null;
+      recordingStartedAtRef.current = null;
+      await exitRecordingAudioMode().catch(() => {});
       Alert.alert("Error", "Failed to start recording.");
     } finally {
       setIsAudioRequesting(false);
@@ -174,40 +221,64 @@ await audioRecorder.record();
       setCountdownSeconds(recordingDuration);
       return;
     }
+
     setIsAudioRequesting(true);
     const t = track("STOP RECORDING");
 
     try {
-      // Stop the recorder and fetch the stored URI/duration from it
-      await audioRecorder.stop();
-      t.step("recorder closed");
-      await exitRecordingAudioMode();
+      let uri = "";
+      const startedAt = recordingStartedAtRef.current;
+      let durationMs = startedAt
+        ? Math.max(0, Date.now() - startedAt)
+        : Math.round(recordingElapsed * 1000);
 
-      const uri = audioRecorder.uri ?? "";
-      console.log("[Whisper] Actual recording URI:", uri);
-      // expo-audio records the duration in seconds on the recorder object
-      const durationMs = Math.round((audioRecorder.currentTime ?? 0) * 1000);
-      t.step("length measured");
+      if (activeRecorderRef.current === "native") {
+        const native = nativeRecorderRef.current;
+        if (!native) throw new Error("Native recorder unavailable during stop.");
 
-      // run whisper locally 
-      t.step("running local transcription"); 
-      const whisperContext = await initWhisper({ 
-        filePath: whisperModel,
-      }); 
+        uri = await native.stopRecording();
+        nativeRecorderRef.current = null;
+        t.step("noise-suppressed recorder closed");
+      } else {
+        await audioRecorder.stop();
+        uri = audioRecorder.uri ?? "";
 
-      // transcribe local file instantly 
+        const expoDurationMs = Math.round((audioRecorder.currentTime ?? 0) * 1000);
+        if (expoDurationMs > 0) durationMs = expoDurationMs;
 
-      const { promise } = whisperContext.transcribe(uri, { 
-        language: 'en', 
-        tokenTimestamps: false,
+        t.step("expo-audio recorder closed");
+      }
+
+      activeRecorderRef.current = null;
+      recordingStartedAtRef.current = null;
+
+      await exitRecordingAudioMode().catch((err) => {
+        logSafeWarn("Could not reset audio session", err);
       });
 
-      const { result: transcribedText } = await promise;
+      if (!uri) throw new Error("Recording returned no audio file URI.");
 
-      console.log("[Whisper] Raw Output:", `"${transcribedText}"`);
+      console.log("[Whisper] Actual recording URI:", uri);
+      t.step("length measured");
+      t.step("running local transcription");
 
-      // release model 
-      await whisperContext.release();
+      const whisperContext = await initWhisper({
+        filePath: whisperModel,
+      });
+
+      let transcribedText: string;
+      try {
+        const { promise } = whisperContext.transcribe(uri, {
+          language: "en",
+          tokenTimestamps: false,
+        });
+        const response = await promise;
+        transcribedText = response.result;
+      } finally {
+        await whisperContext.release();
+      }
+
+      console.log("[Whisper] Raw Output:", JSON.stringify(transcribedText));
       t.step("transcription complete");
 
       const now = new Date();
@@ -217,20 +288,19 @@ await audioRecorder.record();
         defaultFiles.length + bundles.length + notes.length + 241
       ).toString();
 
-      // Build a unique .m4a filename
       const uniqueName = buildUniqueMp3Name(now);
 
       const newRecordingItem: FileItem = {
         id: now.getTime(),
-        name: uniqueName, // e.g., voice_2026-10-23_12-00-00_ab12.m4a
+        name: uniqueName,
         date: formattedDate,
-        type: "Audio",               // show as Audio in your UI / filters
+        type: "Audio",
         typeColor: "red",
         number: referenceNumber,
         createdAt: timestampISO,
         creator: currentUserEmail ?? "me",
-        url: uri,                    // local file:// URI (used by upload step in App.tsx)
-        uri,                         // added for compatibility with App.tsx (recordingItem?.uri)
+        url: uri,
+        uri,
         content: transcribedText,
         durationMs,
         mediaType: "audio",
@@ -241,8 +311,19 @@ await audioRecorder.record();
     } catch (err) {
       t.fail("could not save", err);
       logSafeError("Failed to stop recording", err);
+
+      if (nativeRecorderRef.current) {
+        try {
+          await nativeRecorderRef.current.stopRecording();
+        } catch {}
+      }
+
+      await exitRecordingAudioMode().catch(() => {});
       Alert.alert("Error", "Failed to save the recording.");
     } finally {
+      nativeRecorderRef.current = null;
+      activeRecorderRef.current = null;
+      recordingStartedAtRef.current = null;
       setIsRecordingActive(false);
       setRecordingElapsed(0);
       setCountdownSeconds(recordingDuration);
@@ -298,6 +379,13 @@ await audioRecorder.record();
       if (recordingTimerRef.current) {
         clearInterval(recordingTimerRef.current);
         recordingTimerRef.current = null;
+      }
+      if (nativeRecorderRef.current) {
+        const native = nativeRecorderRef.current;
+        nativeRecorderRef.current = null;
+        void native.stopRecording().catch((err) => {
+          logSafeWarn("Failed to cleanup native recording", err);
+        });
       }
       if (audioRecorder.isRecording) {
         try {
