@@ -53,6 +53,15 @@ interface FileManagerState {
     llmWorkerReady: boolean,
     initLlmWorker: () => void,
     askQuestion: (query: string) => Promise<void>,
+    editingFile: File | undefined,
+    SetEditingFile: (file: File | undefined) => void,
+    renameFile: (fileId: string, newName: string) => Promise<boolean>,
+    updateTextFile: (fileId: string, content: string, newName?: string) => Promise<boolean>,
+    viewMode: "list" | "graph",
+    SetViewMode: (mode: "list" | "graph") => void,
+    graphFocusNodeId: string | null,
+    SetGraphFocusNodeId: (nodeId: string | null) => void,
+    openInGraph: (nodeId: string) => void,
 }
 
 type UploadJob = {
@@ -417,9 +426,151 @@ export const useFileStore = create<FileManagerState>()((set, get) => ({
                 successfulDeletes.add(fileId);
             }
         }
-
         // Update the store to remove deleted files
         SetFiles(Array.from(get().files.values()).filter(file => !successfulDeletes.has(file.id)));
         ClearSelection();
-    }
+    },
+
+    // Extends components so that items can be renamed 
+    editingFile: undefined,
+    SetEditingFile: (file) => set({ editingFile: file }),
+
+    renameFile: async (fileId, newName) => {
+        const trimmed = newName.trim();
+        if (!trimmed) return false;
+
+        const { files, SetError } = get();
+        const existing = files.get(fileId);
+        if (!existing) return false;
+
+        // Preserves file extension for non-Linq files if the user omitted it
+        const extMatch = existing.name.match(/(\.[^./\\]+)$/);
+        let finalName = trimmed;
+        if (
+            extMatch &&
+            !["linq", "link", "bundle"].includes(existing.type.toLowerCase()) &&
+            !trimmed.toLowerCase().endsWith(extMatch[1].toLowerCase())
+        ) {
+            finalName = `${trimmed}${extMatch[1]}`;
+        }
+
+        try {
+            const res = await fetch(`/api/files/${encodeURIComponent(fileId)}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: finalName }),
+            });
+
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.message || "Failed to rename file");
+            }
+
+            const { name: savedName } = await res.json();
+            const updatedFile: File = { ...existing, name: savedName };
+
+            set((state) => {
+                const nextFiles = new Map(state.files);
+                nextFiles.set(fileId, updatedFile);
+
+                const nextSearchResults = state.searchResults
+                    ? state.searchResults.map((r) =>
+                          r.file.id === fileId ? { ...r, file: updatedFile } : r
+                      )
+                    : null;
+
+                return {
+                    files: nextFiles,
+                    searchResults: nextSearchResults,
+                    previewedFile:
+                        state.previewedFile?.id === fileId ? updatedFile : state.previewedFile,
+                    editingFile:
+                        state.editingFile?.id === fileId ? updatedFile : state.editingFile,
+                };
+            });
+
+            return true;
+        } catch (error) {
+            logSafeError("renameFile", error);
+            SetError(error instanceof Error ? error.message : "Failed to rename file");
+            return false;
+        }
+    },
+
+    updateTextFile: async (fileId, content, newName) => {
+        const { files, SetError } = get();
+        const existing = files.get(fileId);
+        if (!existing) return false;
+
+        let resolvedName: string | undefined;
+        if (newName !== undefined && newName.trim()) {
+            const trimmed = newName.trim().replace(/[\\/:*?"<>|]/g, "-");
+            const extMatch = existing.name.match(/(\.(txt|md|text))$/i);
+            const ext = extMatch ? extMatch[1] : ".txt";
+            resolvedName =
+                existing.type.toLowerCase() === "note" ||
+                trimmed.toLowerCase().endsWith(ext.toLowerCase())
+                    ? trimmed
+                    : `${trimmed}${ext}`;
+        }
+
+        try {
+            const res = await fetch(`/api/files/${encodeURIComponent(fileId)}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    content,
+                    ...(resolvedName ? { name: resolvedName } : {}),
+                }),
+            });
+
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.message || "Failed to update text file");
+            }
+
+            const { name: savedName, description: savedDesc } = await res.json();
+            const updatedFile: File = {
+                ...existing,
+                name: savedName ?? existing.name,
+                description: savedDesc !== undefined ? savedDesc : existing.description,
+            };
+
+            set((state) => {
+                const nextFiles = new Map(state.files);
+                nextFiles.set(fileId, updatedFile);
+
+                const nextSearchResults = state.searchResults
+                    ? state.searchResults.map((r) =>
+                          r.file.id === fileId ? { ...r, file: updatedFile } : r
+                      )
+                    : null;
+
+                return {
+                    files: nextFiles,
+                    searchResults: nextSearchResults,
+                    previewedFile:
+                        state.previewedFile?.id === fileId ? updatedFile : state.previewedFile,
+                    editingFile:
+                        state.editingFile?.id === fileId ? updatedFile : state.editingFile,
+                };
+            });
+
+            return true;
+        } catch (error) {
+            logSafeError("updateTextFile", error);
+            SetError(error instanceof Error ? error.message : "Failed to save note");
+            return false;
+        }
+    },
+
+    viewMode: "list",
+        SetViewMode: (mode) => set({ viewMode: mode }),
+        graphFocusNodeId: null,
+        SetGraphFocusNodeId: (nodeId) => set({ graphFocusNodeId: nodeId }),
+        openInGraph: (nodeId) =>
+            set({
+                viewMode: "graph",
+                graphFocusNodeId: nodeId,
+            }),
 }));

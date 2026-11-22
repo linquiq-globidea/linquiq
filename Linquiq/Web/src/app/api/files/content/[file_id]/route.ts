@@ -100,7 +100,7 @@ if (!fileData.file_id) {
         "Content-Type": contentType,
         "Content-Length": String(bytes.byteLength),
         "Content-Disposition": `inline; filename="${safeName}"`,
-        "Cache-Control": "private, max-age=60",
+        "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },
     });
