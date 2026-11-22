@@ -8,7 +8,10 @@ if (env.backends?.onnx?.wasm) {
 }
 
 // Define the signature for the Whisper model
-type WhisperTranscriber = (audio: Float32Array) => Promise<{ text: string }>;
+type WhisperTranscriber = (
+  audio: Float32Array,
+  options?: { chunk_length_s?: number; stride_length_s?: number }
+) => Promise<{ text: string }>;
 
 let transcriber: WhisperTranscriber | null = null;
 
@@ -27,6 +30,9 @@ self.addEventListener('message', async (e) => {
           const file = progress && typeof progress === 'object' && 'file' in progress ? String(progress.file) : 'model';
           const pct = progress && typeof progress === 'object' && 'progress' in progress ? Number(progress.progress) : 0;
           console.log(`[Model Download] ${file}: ${Math.round(pct)}%`);
+          if (pct > 0) {
+            self.postMessage({ status: 'progress', file, progress: pct });
+          }
         }
       });
 
@@ -47,7 +53,10 @@ self.addEventListener('message', async (e) => {
     self.postMessage({ status: 'transcribing' });
     try {
       // audioData must be 16kHz Float32Array
-      const result = await transcriber(audioData);
+      const result = await transcriber(audioData, {
+        chunk_length_s: 30,
+        stride_length_s: 5,
+      });
       
       self.postMessage({ status: 'complete', text: result.text });
     } catch (err) {
@@ -55,4 +64,9 @@ self.addEventListener('message', async (e) => {
       self.postMessage({ status: 'error', error: errorMessage });
     }
   }
+
+  if (type === 'transcribe' && !transcriber) {
+    self.postMessage({ status: 'error', error: 'Model is not loaded yet.' });
+  }
+  
 });
