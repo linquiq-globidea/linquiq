@@ -5,6 +5,7 @@ import { getFileType } from "@/lib/client/getFileType";
 import { sanitizeHtml } from "@/lib/client/sanitizeHtml";
 import { PrivateDocumentPreview } from "@/app/components/Preview/PrivateDocumentPreview";
 import { privateFileSrc } from "@/lib/client/privateFileSrc";
+import { VideoTranscript } from "@/app/components/Preview/VideoTranscript";
 
 const NoteView = ({ fileUrl }: { fileUrl: string }) => {
     const [fileSrc, setFileSrc] = useState<string | undefined>(undefined);
@@ -70,20 +71,24 @@ export const SingleFilePreview = ({
             );
         case "Recording":
             return (
+            <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
                 <video
-                    src={mediaSrc}
-                    ref={videoRef}
-                    autoPlay
-                    muted
-                    style={{
-                        width: "100%",
-                        borderRadius: "var(--border-rad)",
-                        objectFit: "contain",
-                        objectPosition: "center",
-                    }}
-                    controls
+                src={mediaSrc}
+                ref={videoRef}
+                autoPlay
+                muted
+                style={{
+                    width: "100%",
+                    borderRadius: "var(--border-rad)",
+                    objectFit: "contain",
+                    objectPosition: "center",
+                }}
+                controls
                 />
-            );
+                <VideoTranscript src={mediaSrc!} />
+                </div>
+                );
+
         case "Note":
             return privateSrc ? <NoteView fileUrl={privateSrc} /> : <div>File not found.</div>;
         default:
