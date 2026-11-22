@@ -43,15 +43,15 @@ class MockWhisperWorker {
 
 describe("TranscribeButton", () => {
   beforeEach(() => {
-  vi.restoreAllMocks();
-  Object.defineProperty(window, "Worker", {
-    writable: true,
-    configurable: true,
-    value: MockWhisperWorker,
+    vi.restoreAllMocks();
+    Object.defineProperty(window, "Worker", {
+        writable: true,
+        configurable: true,
+        value: MockWhisperWorker,
+    });
+    vi.mocked(decodeAudioForTransformers).mockResolvedValue(new Float32Array(16000));
+    useFileStore.setState({ files: new Map() });
   });
-  vi.mocked(decodeAudioForTransformers).mockResolvedValue(new Float32Array(16000));
-  useFileStore.setState({ files: new Map() });
-});
 
   afterEach(() => {
     vi.unstubAllGlobals();

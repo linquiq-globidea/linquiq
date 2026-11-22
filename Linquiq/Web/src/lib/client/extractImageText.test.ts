@@ -6,13 +6,17 @@ const mockRecognize = vi.fn();
 const mockTerminate = vi.fn();
 
 vi.mock("tesseract.js", () => ({
-  createWorker: vi.fn(async (_lang: string, _oem: number, opts?: { logger?: (m: { status: string; progress: number }) => void }) => {
-    opts?.logger?.({ status: "recognizing text", progress: 0.5 });
-    return {
-      recognize: mockRecognize,
-      terminate: mockTerminate,
-    };
+  createWorker: vi.fn().mockResolvedValue({
+    setParameters: vi.fn().mockResolvedValue(undefined),
+    recognize: mockRecognize,
+    terminate: mockTerminate,
   }),
+  PSM: {
+    AUTO: "3",
+    SINGLE_BLOCK: "6",
+    SPARSE_TEXT: "11",
+    SINGLE_LINE: "7",
+  },
 }));
 
 describe("extractImageText", () => {
@@ -59,7 +63,7 @@ describe("extractImageText", () => {
     const result = await extractImageText(blob, progressSpy);
 
     expect(result).toBe("Jane Doe - Senior Engineer at Globidea Expo 2026");
-    expect(mockRecognize).toHaveBeenCalledTimes(3);
+    expect(mockRecognize).toHaveBeenCalledTimes(6);
     expect(progressSpy).toHaveBeenCalledWith(100);
     expect(mockTerminate).toHaveBeenCalledTimes(1);
   });

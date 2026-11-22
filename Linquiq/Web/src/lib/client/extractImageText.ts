@@ -219,7 +219,7 @@ if (!bestAuto || bestAuto.score < 60 || characterCount < 60) {
 
     const fallbackImages: {
       name: string;
-      image: File | HTMLCanvasElement;
+      image: Blob | HTMLCanvasElement;
     }[] = [{ name: "PSM 6 Original", image: file }];
 
     if (bitmap) {
