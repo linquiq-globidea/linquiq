@@ -8,7 +8,7 @@ type OcrResult = {
 };
 
 function prepareImage(
-  image: ImageBitmap,
+  image: ImageBitmap | HTMLCanvasElement,
   cropToCenter: boolean
 ): HTMLCanvasElement {
   const sx = cropToCenter ? Math.round(image.width * 0.17) : 0;
@@ -83,6 +83,30 @@ function prepareImage(
   return canvas;
 }
 
+function rotateImage(
+  image: ImageBitmap,
+  degrees: number
+): HTMLCanvasElement {
+  const radians = (degrees * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(radians));
+  const sin = Math.abs(Math.sin(radians));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(image.width * cos + image.height * sin);
+  canvas.height = Math.ceil(image.width * sin + image.height * cos);
+
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Could not rotate image for OCR");
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate(radians);
+  ctx.drawImage(image, -image.width / 2, -image.height / 2);
+
+  return canvas;
+}
+
 function makeResult(
   name: string,
   text: string,
@@ -108,7 +132,7 @@ export async function extractImageText(
   file: File | Blob,
   onProgress?: (percent: number) => void
 ): Promise<string> {
-  const { createWorker } = await import("tesseract.js");
+  const { createWorker, PSM } = await import("tesseract.js");
 
   let completed = 0;
 
@@ -120,10 +144,12 @@ export async function extractImageText(
       }
     },
   });
-
   let bitmap: ImageBitmap | null = null;
-
   try {
+    // Start with automatic page segmentation.
+    await worker.setParameters({
+      tessedit_pageseg_mode: PSM.AUTO,
+    });
     const results: OcrResult[] = [];
 
     // Attempt 1: Original image.
@@ -180,6 +206,84 @@ export async function extractImageText(
 
     results.sort((a, b) => b.score - a.score);
 
+// Retry with single-block mode if automatic recognition performs poorly.
+const bestAuto = results[0];
+const characterCount =
+  bestAuto?.text.replace(/\s/g, "").length ?? 0;
+
+if (!bestAuto || bestAuto.score < 60 || characterCount < 60) {
+  try {
+    await worker.setParameters({
+      tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
+    });
+
+    const fallbackImages: {
+      name: string;
+      image: File | HTMLCanvasElement;
+    }[] = [{ name: "PSM 6 Original", image: file }];
+
+    if (bitmap) {
+      fallbackImages.push(
+        {
+          name: "PSM 6 Enhanced",
+          image: prepareImage(bitmap, false),
+        },
+        {
+          name: "PSM 6 Center crop",
+          image: prepareImage(bitmap, true),
+        }
+      );
+    }
+
+    for (const candidate of fallbackImages) {
+      try {
+        const attempt = await worker.recognize(candidate.image);
+
+        results.push(
+          makeResult(
+            candidate.name,
+            attempt.data.text,
+            attempt.data.confidence
+          )
+        );
+      } catch (error) {
+        console.warn("OCR fallback attempt failed:", error);
+      }
+    }
+  } catch (error) {
+    console.warn("PSM 6 fallback failed:", error);
+  }
+
+  results.sort((a, b) => b.score - a.score);
+}
+
+    // Try small rotations only when the existing results are weak.
+    if (bitmap && (results[0]?.score ?? 0) < 60) {
+      await worker.setParameters({
+        tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
+      });
+
+      for (const degrees of [-8, 8]) {
+        try {
+          const rotated = rotateImage(bitmap, degrees);
+          const enhancedRotated = prepareImage(rotated, false);
+          const attempt = await worker.recognize(enhancedRotated);
+
+          results.push(
+            makeResult(
+              `Rotated ${degrees} degrees`,
+              attempt.data.text,
+              attempt.data.confidence
+            )
+          );
+        } catch (error) {
+          console.warn("Rotated OCR attempt failed:", error);
+        }
+      }
+
+      results.sort((a, b) => b.score - a.score);
+    }
+
     // Log comparison metrics without exposing extracted text.
     console.table(
       results.map((result) => ({
@@ -192,7 +296,13 @@ export async function extractImageText(
 
     onProgress?.(100);
 
-    return results[0].text;
+    const bestResult = results.find((result) => result.text.length > 0);
+
+    if (!bestResult) {
+      throw new Error("No readable text was detected in this image.");
+    }
+
+    return bestResult.text;
   } finally {
     bitmap?.close();
     await worker.terminate();
