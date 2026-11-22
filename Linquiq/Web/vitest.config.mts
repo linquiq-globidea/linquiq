@@ -2,6 +2,9 @@ import { configDefaults, coverageConfigDefaults, defineConfig } from "vitest/con
 import path from "node:path";
 
 export default defineConfig({
+  esbuild: {
+    jsx: "automatic",
+  },
   test: {
     coverage: {
       provider: "v8",
