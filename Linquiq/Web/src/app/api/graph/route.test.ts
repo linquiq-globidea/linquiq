@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GET, POST, PATCH, DELETE } from "./route";
 import { db } from "@/db";
-import { getAuthedUserId } from "@/lib/server/getAuthedUserId";
 
 vi.mock("@/lib/server/getAuthedUserId", () => ({
   getAuthedUserId: vi.fn().mockResolvedValue("mock_user_123"),
