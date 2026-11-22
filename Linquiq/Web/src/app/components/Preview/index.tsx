@@ -11,6 +11,7 @@ import { sanitizeHtml } from "@/lib/client/sanitizeHtml";
 import { PrivateDocumentPreview } from "@/app/components/Preview/PrivateDocumentPreview";
 import { privateFileSrc } from "@/lib/client/privateFileSrc";
 import { TranscribeButton } from "@/app/components/TranscribeButton";
+import { OcrButton } from "@/app/components/OcrButton";
 import { QrLinks } from "@/app/components/QrLinks"; 
 import { SuggestedLinks } from "@/app/components/Preview/SuggestedLinks";
 
@@ -130,6 +131,12 @@ export const Preview = () => {
                             objectFit : "contain",
                             objectPosition : "center",
                         }} />
+
+                        <OcrButton
+                            fileId={id!}
+                            fileUrl={mediaSrc!}
+                            fileName={previewedFile?.name}
+                        />
                         <QrLinks imageSrc={mediaSrc!} />
                     </div>
                 )
