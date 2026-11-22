@@ -206,4 +206,155 @@ test.describe('Linquiq Core Features', () => {
     await expect(page.getByText('Vendor Contacts.pdf')).toBeHidden();
     expect(linkCreated).toBe(true);
   });
+
+  test('Inline file renaming sends PATCH and updates the row title', async ({ page }) => {
+    let patchedName = '';
+    await page.route('**/api/files/test-1', async (route) => {
+      if (route.request().method() === 'PATCH') {
+        const body = route.request().postDataJSON() as { name: string };
+        patchedName = body.name;
+        await route.fulfill({
+          status: 200,
+          json: { okay: true, name: body.name },
+        });
+      } else {
+        await route.continue();
+      }
+    });
+
+    const noteRow = page.locator('.row', { hasText: '2026 AI Expo' }).first();
+    await noteRow.getByRole('button', { name: /Rename 2026 AI Expo/i }).click();
+
+    const renameInput = page.getByRole('textbox', { name: /Rename 2026 AI Expo/i });
+    await renameInput.fill('Keynote Takeaways');
+    await renameInput.press('Enter');
+
+    await expect(page.locator('.row', { hasText: 'Keynote Takeaways' })).toBeVisible();
+    expect(patchedName).toBe('Keynote Takeaways.txt');
+  });
+
+  test('Filtering by file type narrows the file list and clears cleanly', async ({ page }) => {
+    await page.getByRole('button', { name: 'Open filters' }).click();
+    await page.getByLabel('Recording').check();
+
+    await expect(page.locator('.row', { hasText: 'Memo.webm' })).toBeVisible();
+    await expect(page.locator('.row', { hasText: '2026 AI Expo' })).toBeHidden();
+
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(page.locator('.row', { hasText: '2026 AI Expo' })).toBeVisible();
+  });
+
+  test('Selecting a file enables DeleteButton and removes the row on delete', async ({ page }) => {
+    let deletedId = '';
+    await page.route('**/api/files/test-1', async (route) => {
+      if (route.request().method() === 'DELETE') {
+        deletedId = 'test-1';
+        await route.fulfill({
+          status: 200,
+          json: { okay: true, message: 'Successfully deleted files' },
+        });
+      } else {
+        await route.continue();
+      }
+    });
+
+    const deleteBtn = page.locator('button.but.delete');
+    await expect(deleteBtn).toBeDisabled();
+
+    const noteRow = page.locator('.row', { hasText: '2026 AI Expo' }).first();
+    await noteRow.locator('input[type="checkbox"]').check();
+
+    await expect(deleteBtn).toBeEnabled();
+    await expect(deleteBtn).toContainText('1');
+    await deleteBtn.click();
+
+    await expect(page.locator('.row', { hasText: '2026 AI Expo' })).toBeHidden();
+    await expect(deleteBtn).toBeDisabled();
+    expect(deletedId).toBe('test-1');
+  });
+
+  test('Switching to Graph View loads graph data and opens Cluster Observer', async ({ page }) => {
+    await page.route('**/api/graph?clusters=true', async (route) => {
+      await route.fulfill({
+        status: 200,
+        json: {
+          data: {
+            clusters: [
+              {
+                clusterId: 'linq-1',
+                centroidName: 'Expo Bundle',
+                clusterType: 'linq_bundle',
+                createdAt: new Date().toISOString(),
+                memberCount: 2,
+                memberIds: ['linq-1', 'test-1'],
+                typeBreakdown: [{ type: 'txt', count: 1 }, { type: 'linq', count: 1 }],
+              },
+            ],
+            unlinkedCount: 1,
+            unlinkedMembers: [{ id: 'audio-1', name: 'Memo.webm', type: 'webm' }],
+          },
+        },
+      });
+    });
+
+    await page.route('**/api/graph', async (route) => {
+      await route.fulfill({
+        status: 200,
+        json: {
+          data: {
+            nodes: [
+              { id: 'test-1', name: '2026 AI Expo.txt', type: 'txt', createdAt: new Date().toISOString(), creator_email: 'test@example.com' },
+              { id: 'audio-1', name: 'Memo.webm', type: 'webm', createdAt: new Date().toISOString(), creator_email: 'test@example.com' },
+            ],
+            links: [],
+          },
+        },
+      });
+    });
+
+    await page.getByRole('button', { name: 'Graph View', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'List View' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Observe Clusters (AQL)' }).click();
+    await expect(page.getByText('Observed Graph Clusters (1)')).toBeVisible();
+    await expect(page.getByText('Expo Bundle')).toBeVisible();
+    await expect(page.getByText('Unlinked Files: 1 items')).toBeVisible();
+  });
+
+  test('Editing an existing note loads content and saves via PATCH', async ({ page }) => {
+    let patchPayload: { content?: string; name?: string } = {};
+    await page.route('**/api/files/test-1', async (route) => {
+      if (route.request().method() === 'PATCH') {
+        patchPayload = route.request().postDataJSON() as { content?: string; name?: string };
+        await route.fulfill({
+          status: 200,
+          json: {
+            okay: true,
+            name: patchPayload.name ?? '2026 AI Expo.txt',
+            description: 'Updated expo summary',
+          },
+        });
+      } else {
+        await route.continue();
+      }
+    });
+
+    const noteRow = page.locator('.row', { hasText: '2026 AI Expo' }).first();
+    await noteRow.getByRole('button', { name: /Edit 2026 AI Expo/i }).click();
+
+    const titleInput = page.getByLabel('Note title');
+    await expect(titleInput).toHaveValue('2026 AI Expo');
+    await titleInput.fill('2026 AI Expo Final');
+
+    const editor = page.locator('.tiptap');
+    await expect(editor).toContainText('Mocked file contents');
+    await editor.click();
+    await page.keyboard.type(' — Updated');
+
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+
+    await expect(page.locator('.row', { hasText: '2026 AI Expo Final' })).toBeVisible();
+    expect(patchPayload.name).toBe('2026 AI Expo Final.txt');
+    expect(patchPayload.content).toContain('Updated');
+  });
 });
