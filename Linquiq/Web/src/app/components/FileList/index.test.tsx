@@ -48,7 +48,18 @@ describe("FilesList + Filters + Search", () => {
 
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ data: mockFiles }), { status: 200 })
-    );
+    );  
+    
+    vi.mock("@/lib/server/Linq/createLinq", () => ({
+      default: vi.fn().mockResolvedValue({ linq: null, bundle: null, links: [] }),
+    }));
+    
+    vi.mock("@/lib/server/embeddings", () => ({
+      EmbeddingsPipeline: {
+        getEmbedding: vi.fn().mockResolvedValue(null),
+      },
+    }));
+    
   });
 
   afterEach(() => {

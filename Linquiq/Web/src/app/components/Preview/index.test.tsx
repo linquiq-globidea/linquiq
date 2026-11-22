@@ -17,10 +17,6 @@ vi.mock("@/app/components/OcrButton", () => ({
   OcrButton: () => <div data-testid="mock-ocr-btn">OCR</div>,
 }));
 
-vi.mock("@/lib/server/Linq/createLinq", () => ({
-  default: vi.fn().mockResolvedValue({ linq: null, bundle: null, links: [] }),
-}));
-
 describe("Preview + SuggestedLinks + PrivateDocumentPreview", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
