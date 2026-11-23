@@ -53,8 +53,41 @@ ChildProcess.prototype.kill = function (signal?: NodeJS.Signals | number): boole
   }
 };
 
+const onnxIncludes = [
+  "./node_modules/@huggingface/transformers/node_modules/onnxruntime-node/package.json",
+  "./node_modules/@huggingface/transformers/node_modules/onnxruntime-node/dist/**/*",
+  "./node_modules/@huggingface/transformers/node_modules/onnxruntime-node/bin/napi-v*/linux/x64/**/*",
+  "./node_modules/@huggingface/transformers/node_modules/onnxruntime-common/**/*",
+  "./node_modules/onnxruntime-node/package.json",
+  "./node_modules/onnxruntime-node/dist/**/*",
+  "./node_modules/onnxruntime-node/bin/napi-v*/linux/x64/**/*",
+  "./node_modules/onnxruntime-common/**/*",
+];
+
+const onnxExcludes = [
+  "./node_modules/@huggingface/transformers/node_modules/onnxruntime-node/bin/napi-v*/darwin/**/*",
+  "./node_modules/@huggingface/transformers/node_modules/onnxruntime-node/bin/napi-v*/win32/**/*",
+  "./node_modules/@huggingface/transformers/node_modules/onnxruntime-node/bin/napi-v*/linux/arm64/**/*",
+  "./node_modules/onnxruntime-node/bin/napi-v*/darwin/**/*",
+  "./node_modules/onnxruntime-node/bin/napi-v*/win32/**/*",
+  "./node_modules/onnxruntime-node/bin/napi-v*/linux/arm64/**/*",
+  "./node_modules/@huggingface/transformers/.cache/**/*",
+];
+
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["arangojs", "undici", "@huggingface/transformers"],
+  serverExternalPackages: [
+    "arangojs",
+    "undici",
+    "@huggingface/transformers",
+    "onnxruntime-node",
+    "onnxruntime-common",
+  ],
+  outputFileTracingIncludes: {
+    "/api/files/**/*": onnxIncludes,
+  },
+  outputFileTracingExcludes: {
+    "/api/files/**/*": onnxExcludes,
+  },
   async headers() {
     return [
       {
