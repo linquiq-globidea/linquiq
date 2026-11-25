@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import type { File } from "../State Manager/appManager";
 import { useFileStore } from "../State Manager/appManager";
-import { getFileUrl, type FileUrlResult } from "@/lib/server/getFileUrl";
+import { FileUrlResult } from "@/lib/server/getFileUrl";
 import { getFileType } from "@/lib/client/getFileType"
 import { VerticalDiv } from "../UILayout";
 import LinqPreview from "./Views/Linq";
@@ -55,20 +55,34 @@ export const Preview = () => {
 
     const videoRef = useRef<HTMLVideoElement>(null);
 
-    useEffect(()=>{
-        const GetFileUrl = async (file: File) => {
+    useEffect(() => {
+        let cancelled = false
+        SetFileUrl(undefined)
+
+        if (!previewedFile || getFileType(previewedFile.type) !== "Linq") {
+            return
+        }
+
+        const loadLinqMembers = async (file: File) => {
             try {
-                const file_url = await getFileUrl(file, false);
-                SetFileUrl(file_url);
-                return file_url;
-            } catch {
-                SetFileUrl(undefined);
-                return undefined;
+                const res = await fetch(`/api/files/${encodeURIComponent(file.id)}`, {
+                    credentials: "include",
+                    cache: "no-store",
+                })
+                if (!res.ok) throw new Error(`HTTP ${res.status}`)
+                const json = await res.json()
+                if (!cancelled) {
+                    SetFileUrl(Array.isArray(json.Linked) ? json.Linked : [])
+                }
+            } catch (err) {
+                console.error("Failed to load linq preview:", err)
+                if (!cancelled) SetFileUrl([])
             }
         }
 
-        if(previewedFile && getFileType(previewedFile.type) === "Linq"){
-            GetFileUrl(previewedFile)
+        loadLinqMembers(previewedFile)
+        return () => {
+            cancelled = true
         }
     }, [previewedFile])
 
