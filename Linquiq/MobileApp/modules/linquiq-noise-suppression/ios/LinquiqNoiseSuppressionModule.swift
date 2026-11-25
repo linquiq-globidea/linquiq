@@ -150,12 +150,18 @@ public class LinquiqNoiseSuppressionModule: Module {
         )
       }
 
-      audioEngine.inputNode.removeTap(onBus: 0)
       audioEngine.stop()
+      audioEngine.inputNode.removeTap(onBus: 0)
+      audioEngine.reset()
 
       self.engine = nil
       self.recordingFile = nil
       self.recordingURL = nil
+
+      try? AVAudioSession.sharedInstance().setActive(
+        false,
+        options: .notifyOthersOnDeactivation
+      )
 
       return url.absoluteString
     }

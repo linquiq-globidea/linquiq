@@ -31,8 +31,9 @@ interface BottomNavigationProps {
 
 /** Vertical-only slop; columns already fill width so side slop would overlap neighbors. */
 const formatTime = (seconds: number) => {
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
+  const whole = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(whole / 60);
+  const secs = whole % 60;
   return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
 };
 
@@ -80,7 +81,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
         className={`w-16 h-16 border-2 rounded-full items-center justify-center ${micCircleClass}`}
       >
         {isRecording ? (
-          <Text style={styles.recordingTime} className="text-slate-400 text-xs">
+          <Text pointerEvents="none" style={styles.recordingTime} className="text-slate-400 text-xs">
             {formatTime(recordingTime)}
           </Text>
         ) : null}

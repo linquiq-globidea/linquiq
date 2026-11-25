@@ -3543,14 +3543,11 @@ const handleExtractContents = async (nestedBundle: any, nestedBundleFile: any) =
   };
 
   const handleExtractText = async (imageUri: string) => {
-    // Close the image preview before opening the note editor.
-    setIsFileDetailVisible(false);
-
     try {
-      // Allow the native modal's closing animation to finish.
-      await new Promise<void>((resolve) => setTimeout(resolve, 450));
-
       const extractedText = await extractImageText(imageUri);
+
+      setIsFileDetailVisible(false);
+      await new Promise<void>((resolve) => setTimeout(resolve, 450));
 
       setNoteText(extractedText);
       setIsNoteModalVisible(true);
