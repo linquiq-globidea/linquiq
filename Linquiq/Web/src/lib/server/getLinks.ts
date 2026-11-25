@@ -10,10 +10,12 @@ export interface JoinedLinkResult {
 }
 
 export const getLinks = async (file_id: string): Promise<JoinedLinkResult[]> => {
+  const entriesCol = db.collection(COLLECTIONS.ENTRIES);
   const linksCol = db.collection(COLLECTIONS.LINKS);
   const startVertex = `${COLLECTIONS.ENTRIES}/${file_id}`;
 
   const cursor = await db.query<JoinedLinkResult>(aql`
+    WITH ${entriesCol}
     FOR v, e IN 1..1 OUTBOUND ${startVertex} ${linksCol}
       FILTER v != null
       RETURN {
