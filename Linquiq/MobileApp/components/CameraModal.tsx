@@ -106,54 +106,54 @@ export const CameraModal: React.FC<CameraModalProps> = ({
         <View className="flex-1 bg-black">
           <CameraView
             ref={cameraRef}
-            style={{ flex: 1 }}
+            style={StyleSheet.absoluteFill}
             facing={facing}
             onCameraReady={() => setIsReady(true)}
-          >
-            <View className="absolute top-12 left-0 right-0 flex-row justify-between items-center px-6">
-              <TouchableOpacity
-                onPress={onClose}
-                style={styles.iconButton}
-                delayPressIn={0}
-                accessibilityRole="button"
-                accessibilityLabel="Close camera"
-              >
-                <FontAwesomeIcon icon={faXmark} size={20} color="white" />
-              </TouchableOpacity>
+          />
 
-              <Text className="text-white text-lg font-semibold">Camera</Text>
+          <View className="absolute top-12 left-0 right-0 flex-row justify-between items-center px-6">
+            <TouchableOpacity
+              onPress={onClose}
+              style={styles.iconButton}
+              delayPressIn={0}
+              accessibilityRole="button"
+              accessibilityLabel="Close camera"
+            >
+              <FontAwesomeIcon icon={faXmark} size={20} color="white" />
+            </TouchableOpacity>
 
-              <TouchableOpacity
-                onPress={switchCamera}
-                style={styles.iconButton}
-                delayPressIn={0}
-                accessibilityRole="button"
-                accessibilityLabel="Switch camera"
-              >
-                <FontAwesomeIcon icon={faRotate} size={20} color="white" />
-              </TouchableOpacity>
-            </View>
+            <Text className="text-white text-lg font-semibold">Camera</Text>
 
-            <View className="absolute bottom-12 left-0 right-0 items-center">
-              <TouchableOpacity
-                onPress={takePicture}
-                disabled={!isReady || isCapturing}
-                className={`w-20 h-20 rounded-full border-4 border-white items-center justify-center ${
-                  isReady ? "bg-white" : "bg-gray-400"
-                }`}
-                style={isCapturing ? styles.captureBusy : undefined}
-                delayPressIn={0}
-                accessibilityRole="button"
-                accessibilityLabel="Take a photo"
-              >
-                <FontAwesomeIcon
-                  icon={faCamera}
-                  size={30}
-                  color={isReady ? "black" : "white"}
-                />
-              </TouchableOpacity>
-            </View>
-          </CameraView>
+            <TouchableOpacity
+              onPress={switchCamera}
+              style={styles.iconButton}
+              delayPressIn={0}
+              accessibilityRole="button"
+              accessibilityLabel="Switch camera"
+            >
+              <FontAwesomeIcon icon={faRotate} size={20} color="white" />
+            </TouchableOpacity>
+          </View>
+
+          <View className="absolute bottom-12 left-0 right-0 items-center">
+            <TouchableOpacity
+              onPress={takePicture}
+              disabled={!isReady || isCapturing}
+              className={`w-20 h-20 rounded-full border-4 border-white items-center justify-center ${
+                isReady ? "bg-white" : "bg-gray-400"
+              }`}
+              style={isCapturing ? styles.captureBusy : undefined}
+              delayPressIn={0}
+              accessibilityRole="button"
+              accessibilityLabel="Take a photo"
+            >
+              <FontAwesomeIcon
+                icon={faCamera}
+                size={30}
+                color={isReady ? "black" : "white"}
+              />
+            </TouchableOpacity>
+          </View>
         </View>
       );
     }
