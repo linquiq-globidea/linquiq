@@ -7,6 +7,7 @@ import { PrivateDocumentPreview } from "@/app/components/Preview/PrivateDocument
 import { privateFileSrc } from "@/lib/client/privateFileSrc";
 import { VideoTranscript } from "@/app/components/Preview/VideoTranscript";
 import { VideoOcrButton } from "@/app/components/VideoOcrButton";
+import { SuggestedLinks } from "@/app/components/Preview/SuggestedLinks";
 
 const NoteView = ({ fileUrl }: { fileUrl: string }) => {
     const [fileSrc, setFileSrc] = useState<string | undefined>(undefined);
@@ -92,7 +93,12 @@ export const SingleFilePreview = ({
                 );
 
         case "Note":
-            return privateSrc ? <NoteView fileUrl={privateSrc} /> : <div>File not found.</div>;
+            return privateSrc ? ( 
+                <div style={{display: "flex", flexDirection: "column", height: "100%" }}> 
+                    <NoteView fileUrl={privateSrc} />
+                    <SuggestedLinks currentFileId={fileId!} />
+                </div>
+            ) : <div>File not found.</div>;
         default:
             return <div>Unsupported preview type.</div>;
     }

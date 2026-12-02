@@ -14,8 +14,8 @@ export type FileUrlSource = {
 
 export type FileUrlResult = { url: string | undefined; data: unknown; children?: FileUrlResult[] }
 
-export const getFileUrl = async (file: FileUrlSource, is_linq_child: boolean): Promise<FileUrlResult[] | undefined> => {
-    const {userId} = await auth()
+export const getFileUrl = async (file: FileUrlSource, is_linq_child: boolean, authedUserId?: string): Promise<FileUrlResult[] | undefined> => {
+    const userId = authedUserId ?? (await auth()).userId;
 
     if(!userId) {
         return undefined;
@@ -26,8 +26,8 @@ export const getFileUrl = async (file: FileUrlSource, is_linq_child: boolean): P
     }
 
     if (isLinqType(file.type) && !is_linq_child) {
-        const linq_contents = await getLinq(file.id)
-        return linq_contents
+        const linq_contents = await getLinq(file.id, new Set(), userId);
+        return linq_contents;
     }
 
     if (!file.file_id) {

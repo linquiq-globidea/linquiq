@@ -184,8 +184,7 @@ async function processJob(payload: OutboxPayload): Promise<void> {
       }
 
        // Queue Whisper only for voice recordings.
-      if (serverFileId && /^voice_.*\.m4a$/i.test(safeFilename)
-      ) {
+      if (serverFileId && /^voice_.*\.m4a$/i.test(safeFilename)) {
         await enqueue({
           op: 'transcribe_audio',
           serverFileId,

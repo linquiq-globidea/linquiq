@@ -60,6 +60,7 @@ type FileDetailModalProps = {
    */
   hostedInModal?: boolean;
   onRename?: (name: string) => void | Promise<void>;
+  onExtractText?: (imageUri: string) => void | Promise<void>;
 };
 
 // Strip HTML to plain text and preserve line breaks (web app uses <p>, <br>, etc.)
@@ -231,6 +232,7 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
   startFullscreen = false,
   hostedInModal = false,
   onRename,
+  onExtractText,
 }) => {
   // ⚠️ Do NOT return before hooks; decide rendering after hooks run.
   const hidden = !isVisible || !selectedFile;

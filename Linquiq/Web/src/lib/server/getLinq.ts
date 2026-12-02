@@ -19,9 +19,10 @@ export type LinqMember = {
  */
 export const getLinq = async (
   file_id: string,
-  _visited: Set<string> = new Set()
+  _visited: Set<string> = new Set(),
+  authedUserId?: string
 ): Promise<LinqMember[]> => {
-  const { userId } = await auth();
+  const userId = authedUserId ?? (await auth()).userId;
   if (!userId) {
     return [];
   }

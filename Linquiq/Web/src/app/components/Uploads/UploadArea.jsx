@@ -3,6 +3,8 @@
 import { useRef, useState, useEffect } from "react"
 import { useFileStore } from "../State Manager/appManager"
 import { WebWhisperCapture } from "./WebWhisperCapture"
+import { extractImageText } from "../../../lib/client/extractImageText"
+import { uploadNote } from "../../../lib/server/uploadNote"
 
 const ListItem = ({ index, name, remove, percentage = 0 }) => {
     const [isHovered, setIsHovered] = useState(false)
@@ -98,6 +100,11 @@ const UploadArea = ({ onClose }) => {
     const fileInputRef = useRef(null)
     const [files, setFiles] = useState([])
     const [progress, setProgress] = useState({})
+    const [ocrText, setOcrText] = useState("")
+    const [ocrProgress, setOcrProgress] = useState(0)
+    const [ocrLoading, setOcrLoading] = useState(false)
+    const [ocrSaving, setOcrSaving] = useState(false)
+    const [ocrSaved, setOcrSaved] = useState(false)
     const uploadFiles = useFileStore((state) => state.uploadFiles)
     const SetError = useFileStore((state) => state.SetError)
 
@@ -135,6 +142,156 @@ const UploadArea = ({ onClose }) => {
         e.target.value = ""
     }
 
+const handleExtractText = async () => {
+    const image = files.find((file) =>
+        ["image/jpeg", "image/png", "image/webp"].includes(file.type)
+    )
+
+    if (!image) {
+        SetError("Please select a JPG, PNG, or WebP image first")
+        return
+    }
+
+    setOcrLoading(true)
+    setOcrProgress(0)
+    setOcrText("")
+    SetError(null)
+
+    try {
+        const text = await extractImageText(image, setOcrProgress)
+
+        if (text) {
+            setOcrText(text)
+        } else {
+            SetError("No readable text was found in the image")
+        }
+    } catch (err) {
+        console.error("OCR failed:", err)
+        SetError("Failed to extract text from image")
+    } finally {
+        setOcrLoading(false)
+    }
+}
+const handleSaveOcrNote = async () => {
+    const text = ocrText.trim()
+
+    if (!text || ocrSaving) {
+        if (!text) SetError("No extracted text to save")
+        return
+    }
+
+    setOcrSaving(true)
+    setOcrSaved(false)
+    SetError(null)
+
+    try {
+        const image = files.find((file) =>
+            ["image/jpeg", "image/png", "image/webp"].includes(file.type)
+        )
+
+        const baseName = image
+            ? image.name.replace(/\.[^.]+$/, "").replace(/[\/\\..]/g, "_").slice(0, 50)
+            : "Conference Badge"
+        const noteFileName = `OCR - ${baseName}.txt`
+        const noteFile = new File([text], noteFileName, { type: "text/plain" })
+
+        const batchFiles = image ? [image, noteFile] : [noteFile]
+
+        // Gets presigned URLs for image + OCR note
+        const helperRes = await fetch("/api/files/upload-helper", {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                files: batchFiles.map((f) => ({
+                    fileName: f.name,
+                    contentType: f.type || "text/plain",
+                    contentLength: f.size,
+                })),
+            }),
+        })
+
+        if (!helperRes.ok) throw new Error("Failed to get upload URLs")
+        const { urls, keys, contentTypes } = await helperRes.json()
+
+        // Uploads to S3
+        await Promise.all(
+            batchFiles.map((f, idx) =>
+                fetch(urls[idx], {
+                    method: "PUT",
+                    headers: { "Content-Type": contentTypes?.[idx] || f.type },
+                    body: f,
+                }).then((res) => {
+                    if (!res.ok) throw new Error(`Failed to upload ${f.name}`)
+                })
+            )
+        )
+
+        // Verifies and creates entries in ArangoDB
+        const verifyRes = await fetch("/api/files/verify", {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                keys,
+                fileNames: batchFiles.map((f) => f.name),
+            }),
+        })
+
+        if (!verifyRes.ok) throw new Error("Failed to verify uploaded OCR files")
+        const { data: createdEntries } = await verifyRes.json()
+
+        const filesToUpdate = Array.isArray(createdEntries) ? [...createdEntries] : []
+
+        // Bundles into a Linq and links them
+        if (image && createdEntries?.length >= 2) {
+            const imageEntry = createdEntries[0]
+            const noteEntry = createdEntries[1]
+            const imageId = imageEntry.id || imageEntry._key
+            const noteId = noteEntry.id || noteEntry._key
+
+            const connectRes = await fetch("/api/files/connect", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    file_ids: [imageId, noteId],
+                    name: "Image OCR",
+                }),
+            })
+
+            if (connectRes.ok) {
+                const connectData = await connectRes.json()
+                const newLinq = connectData.data?.linq ?? connectData.data?.bundle
+                if (newLinq) filesToUpdate.push(newLinq)
+            }
+
+            await fetch("/api/files/link", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    links: [
+                        {
+                            file_from: noteId,
+                            file_to: imageId,
+                            relationship: "TRANSCRIPT_OF",
+                        },
+                    ],
+                }),
+            })
+        }
+
+        useFileStore.getState().UpdateFiles(filesToUpdate)
+        setOcrSaved(true)
+        setOcrText("")
+        if (image) removeFile(image.name)
+        onClose?.()
+    } catch (err) {
+        console.error("Failed to save OCR note:", err)
+        SetError("Failed to save extracted text as a note")
+    } finally {
+        setOcrSaving(false)
+    }
+}
     const handleUpload = async () => {
         if (!files.length) {
             SetError("No files selected")
@@ -328,6 +485,87 @@ const UploadArea = ({ onClose }) => {
                     Upload
                 </button>
             </div>
+
+
+<div
+    style={{
+        marginTop: "0.75rem",
+        display: "flex",
+        flexDirection: "column",
+        gap: "0.6rem",
+    }}
+>
+    <button
+        type="button"
+        onClick={handleExtractText}
+        disabled={
+            ocrLoading ||
+            !files.some((file) =>
+                ["image/jpeg", "image/png", "image/webp"].includes(file.type)
+            )
+        }
+        style={{
+            ...secondaryBtn,
+            width: "100%",
+            opacity: ocrLoading ? 0.6 : 1,
+        }}
+    >
+        {ocrLoading
+            ? `Extracting text... ${ocrProgress}%`
+            : "Extract Text (OCR)"}
+    </button>
+
+    {ocrText && (
+        <div>
+            <label
+                htmlFor="ocr-result"
+                style={{
+                    display: "block",
+                    marginBottom: "0.5rem",
+                    fontSize: "0.85rem",
+                }}
+            >
+                Extracted Text
+            </label>
+
+            <textarea
+                id="ocr-result"
+                onChange={(e) => {
+    setOcrText(e.target.value)
+    setOcrSaved(false)
+}}
+                value={ocrText}
+                rows={6}
+                style={{
+                    width: "100%",
+                    boxSizing: "border-box",
+                    padding: "0.75rem",
+                    borderRadius: "var(--border-rad)",
+                    background: "rgba(0,0,0,0.18)",
+                    color: "var(--foreground)",
+                    border: "1px solid rgba(255,255,255,0.12)",
+                    resize: "vertical",
+                }}
+            />
+            <button
+    type="button"
+    onClick={handleSaveOcrNote}
+    disabled={ocrSaving || !ocrText.trim()}
+    style={{
+        ...secondaryBtn,
+        width: "100%",
+        marginTop: "0.65rem",
+        backgroundColor: "var(--bundle-color-2)",
+        color: "#fff",
+        opacity: ocrSaving || !ocrText.trim() ? 0.5 : 1,
+    }}
+>
+    {ocrSaving ? "Saving..." : "Save as Note"}
+</button>
+        </div>
+    )}
+</div>
+
             <div style={{ 
                 marginTop: "1.25rem",
                 paddingTop: "1.25rem",

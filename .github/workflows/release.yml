@@ -17,13 +17,9 @@ jobs:
     runs-on: arc-runner-cse120
     outputs:
       released: ${{ steps.semantic.outputs.new_release_published }}
-      tag: ${{ steps.semantic.outputs.new_release_version }}
+      version: ${{ steps.semantic.outputs.new_release_version }}
+      tag: v${{ steps.semantic.outputs.new_release_version }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with: 
-          fetch-depth: 0
-
       - name: Generate GitHub App Token
         id: generate_token
         uses: actions/create-github-app-token@v1
@@ -31,11 +27,58 @@ jobs:
           app-id: ${{ secrets.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
 
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ steps.generate_token.outputs.token }}
+
+      - name: Configure Semantic Release Rules
+        run: |
+          cat << 'EOF' > .releaserc.json
+          {
+            "branches": ["main"],
+            "plugins": [
+              [
+                "@semantic-release/commit-analyzer",
+                {
+                  "preset": "conventionalcommits",
+                  "releaseRules": [
+                    { "breaking": true, "release": "major" },
+                    { "revert": true, "release": "patch" },
+                    { "type": "feat", "release": "minor" },
+                    { "type": "fix", "release": "patch" },
+                    { "type": "perf", "release": "patch" },
+                    { "type": "refactor", "release": "patch" },
+                    { "type": "chore", "release": "patch" },
+                    { "type": "docs", "release": "patch" },
+                    { "type": "style", "release": "patch" },
+                    { "type": "test", "release": "patch" },
+                    { "type": "build", "release": "patch" },
+                    { "type": "ci", "release": "patch" },
+                    { "release": "patch" }
+                  ]
+                }
+              ],
+              [
+                "@semantic-release/release-notes-generator",
+                {
+                  "preset": "conventionalcommits"
+                }
+              ],
+              "@semantic-release/github"
+            ]
+          }
+          EOF
+
       - name: Run Semantic Release
         id: semantic
         uses: cycjimmy/semantic-release-action@v4
-        env: 
-          GITHUB_TOKEN: ${{ steps.generate_token.outputs.token }} 
+        with:
+          extra_plugins: |
+            conventional-changelog-conventionalcommits
+        env:
+          GITHUB_TOKEN: ${{ steps.generate_token.outputs.token }}
 
   docker:
     name: Build and Release Web (Docker)
@@ -73,7 +116,7 @@ jobs:
           context: ./Linquiq/Web
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}-web:${{ needs.release-please.outputs.web_tag }}
+            ghcr.io/${{ github.repository }}-web:${{ needs.release.outputs.tag }}
             ghcr.io/${{ github.repository }}-web:latest
           labels: ${{ steps.meta.outputs.labels }}
 
