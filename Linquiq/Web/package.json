@@ -37,6 +37,7 @@
     "lowlight": "^3.3.0",
     "lucide-react": "^0.563.0",
     "next": "^15.4.3",
+    "onnxruntime-node": "^1.31.1",
     "openai": "^7.43.0",
     "react": "^19.0.0",
     "react-doc-viewer": "^0.1.15",

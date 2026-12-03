@@ -53,8 +53,52 @@ ChildProcess.prototype.kill = function (signal?: NodeJS.Signals | number): boole
   }
 };
 
+const onnxIncludes = [
+  "./node_modules/@huggingface/transformers/node_modules/onnxruntime-node/package.json",
+  "./node_modules/@huggingface/transformers/node_modules/onnxruntime-node/dist/**/*",
+  "./node_modules/@huggingface/transformers/node_modules/onnxruntime-node/bin/napi-v*/linux/x64/onnxruntime_binding.node",
+  "./node_modules/@huggingface/transformers/node_modules/onnxruntime-node/bin/napi-v*/linux/x64/libonnxruntime.so*",
+  "./node_modules/@huggingface/transformers/node_modules/onnxruntime-node/bin/napi-v*/linux/x64/libonnxruntime_providers_shared.so",
+  "./node_modules/@huggingface/transformers/node_modules/onnxruntime-common/**/*",
+  "./node_modules/onnxruntime-node/package.json",
+  "./node_modules/onnxruntime-node/dist/**/*",
+  "./node_modules/onnxruntime-node/bin/napi-v*/linux/x64/onnxruntime_binding.node",
+  "./node_modules/onnxruntime-node/bin/napi-v*/linux/x64/libonnxruntime.so*",
+  "./node_modules/onnxruntime-node/bin/napi-v*/linux/x64/libonnxruntime_providers_shared.so",
+  "./node_modules/onnxruntime-common/**/*",
+];
+
+const onnxExcludes = [
+  "./node_modules/@huggingface/transformers/node_modules/onnxruntime-node/bin/napi-v*/linux/x64/*cuda*",
+  "./node_modules/@huggingface/transformers/node_modules/onnxruntime-node/bin/napi-v*/linux/x64/*tensorrt*",
+  "./node_modules/@huggingface/transformers/node_modules/onnxruntime-node/bin/napi-v*/darwin/**/*",
+  "./node_modules/@huggingface/transformers/node_modules/onnxruntime-node/bin/napi-v*/win32/**/*",
+  "./node_modules/@huggingface/transformers/node_modules/onnxruntime-node/bin/napi-v*/linux/arm64/**/*",
+  "./node_modules/onnxruntime-node/bin/napi-v*/linux/x64/*cuda*",
+  "./node_modules/onnxruntime-node/bin/napi-v*/linux/x64/*tensorrt*",
+  "./node_modules/onnxruntime-node/bin/napi-v*/darwin/**/*",
+  "./node_modules/onnxruntime-node/bin/napi-v*/win32/**/*",
+  "./node_modules/onnxruntime-node/bin/napi-v*/linux/arm64/**/*",
+  "./node_modules/@huggingface/transformers/.cache/**/*",
+];
+
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["arangojs", "undici", "@huggingface/transformers"],
+  serverExternalPackages: [
+    "arangojs",
+    "undici",
+    "@huggingface/transformers",
+    "onnxruntime-node",
+    "onnxruntime-common",
+  ],
+  outputFileTracingIncludes: {
+    "/api/files/verify": onnxIncludes,
+    "/api/files/ask": onnxIncludes,
+    "/api/files/search": onnxIncludes,
+    "/api/files/\\[file_id\\]": onnxIncludes,
+  },
+  outputFileTracingExcludes: {
+    "/*": onnxExcludes,
+  },
   async headers() {
     return [
       {

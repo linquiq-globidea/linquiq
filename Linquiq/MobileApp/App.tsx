@@ -404,14 +404,6 @@ function mergeRawWithMergedLists(
     const pending =
       pendingOptIds != null && pendingOptIds.has(id);
 
-    // When the server is reachable and this is a dirty pending upload, only include it
-    // if it still has a pending outbox job.  If the upload already completed,
-    // markFileSynced will clear dirty (and keep the same UUID id) — showing it now
-    // would create a duplicate alongside the server item.
-    if (dirty && serverReachable && pendingOptIds) {
-      if (!pendingOptIds.has(id)) return;
-    }
-
     if (dirty) {
       // Server deleted this id and there is no pending local job — drop it.
       if (serverReachable && !isLegacyOptId(id) && !byId.has(id) && !pending) {
@@ -3543,14 +3535,11 @@ const handleExtractContents = async (nestedBundle: any, nestedBundleFile: any) =
   };
 
   const handleExtractText = async (imageUri: string) => {
-    // Close the image preview before opening the note editor.
-    setIsFileDetailVisible(false);
-
     try {
-      // Allow the native modal's closing animation to finish.
-      await new Promise<void>((resolve) => setTimeout(resolve, 450));
-
       const extractedText = await extractImageText(imageUri);
+
+      setIsFileDetailVisible(false);
+      await new Promise<void>((resolve) => setTimeout(resolve, 450));
 
       setNoteText(extractedText);
       setIsNoteModalVisible(true);

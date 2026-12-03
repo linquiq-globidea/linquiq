@@ -1,5 +1,8 @@
 import { pipeline, env, FeatureExtractionPipeline } from "@huggingface/transformers"; 
 
+if (env && process.env.VERCEL) {
+  env.cacheDir = "/tmp";
+}
 // don't load local disk cache models 
 env.allowLocalModels = false;
 

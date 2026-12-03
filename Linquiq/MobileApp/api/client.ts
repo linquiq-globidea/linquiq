@@ -4,7 +4,10 @@
  * change — so the retried request arrives unauthenticated and the API returns 401.
  */
 // export const API_BASE = "https://linquiq.com"; // Production (no trailing slash)
-export const API_BASE = "http://localhost:3000";
+export const API_BASE = "https://linquiq-p3.vercel.app";
+// export const API_BASE = (
+//  process.env.EXPO_PUBLIC_API_URL ?? "https://linquiq.com"
+// ).replace(/\/+$/, "");
 
 /** Ceiling for any single API call so a stalled request can't wedge sync forever. */
 const REQUEST_TIMEOUT_MS = 30_000;

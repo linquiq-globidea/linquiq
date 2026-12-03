@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { Platform, Alert } from "react-native";
 import { requireOptionalNativeModule } from "expo";
 import { useAudioRecorder, AudioModule, RecordingPresets } from "expo-audio";
-import { initWhisper } from 'whisper.rn';
+import { initWhisper } from "whisper.rn";
 import { formatDateTime } from "../utils/helpers";
 import {
   ensureMicrophonePermission,
@@ -79,39 +79,46 @@ export const useVoiceRecord = ({
   const [countdownSeconds, setCountdownSeconds] = useState(recordingDuration);
   const [recordingElapsed, setRecordingElapsed] = useState(0);
 
-  // Initialize expo-audio recorder using high quality preset
-  // const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const audioRecorder = useAudioRecorder({ 
-    isMeteringEnabled: true, 
+  const audioRecorder = useAudioRecorder({
+    isMeteringEnabled: true,
     extension: Platform.OS === "ios" ? ".wav" : ".m4a",
-    sampleRate: 16000, 
+    sampleRate: 16000,
     numberOfChannels: 1,
     bitRate: 256000,
-    ios: { 
-      extension: '.wav', 
-      audioQuality: 127, 
-      linearPCMBitDepth: 16, 
-      linearPCMIsBigEndian: false, 
-      linearPCMIsFloat: false, 
-    }, 
-    android: { 
-      extension: '.m4a',
-      outputFormat: 'mpeg4',
-      audioEncoder: 'aac',
+    ios: {
+      extension: ".wav",
+      audioQuality: 127,
+      linearPCMBitDepth: 16,
+      linearPCMIsBigEndian: false,
+      linearPCMIsFloat: false,
+    },
+    android: {
+      extension: ".m4a",
+      outputFormat: "mpeg4",
+      audioEncoder: "aac",
       sampleRate: 16000,
-    }, 
-    web: { 
-      mimeType: 'audio/webm', 
+    },
+    web: {
+      mimeType: "audio/webm",
       bitsPerSecond: 128000,
     },
-  })
-  
+  });
+
   const nativeRecorderRef = useRef<NativeVoiceRecorder | null>(null);
   const activeRecorderRef = useRef<"native" | "expo" | null>(null);
   const recordingStartedAtRef = useRef<number | null>(null);
+  const isRecordingRef = useRef<boolean>(false);
+  const isAudioRequestingRef = useRef<boolean>(false);
   const isPreparingRef = useRef<boolean>(false);
   const countdownIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopTimer = () => {
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+  };
 
   const clearCountdown = () => {
     if (countdownIntervalRef.current) {
@@ -123,7 +130,7 @@ export const useVoiceRecord = ({
   };
 
   const beginCountdown = () => {
-    if (isCountdownActive || isRecordingActive) return;
+    if (isCountdownActive || isRecordingRef.current) return;
     setIsCountdownActive(true);
     setCountdownSeconds(recordingDuration);
     countdownIntervalRef.current = setInterval(() => {
@@ -139,8 +146,9 @@ export const useVoiceRecord = ({
   };
 
   const startRecordingAsync = async () => {
-    if (isAudioRequesting || isRecordingActive || isPreparingRef.current) return;
+    if (isAudioRequestingRef.current || isRecordingRef.current || isPreparingRef.current) return;
 
+    isAudioRequestingRef.current = true;
     setIsAudioRequesting(true);
     isPreparingRef.current = true;
     const t = track("START RECORDING");
@@ -189,6 +197,7 @@ export const useVoiceRecord = ({
       }
 
       recordingStartedAtRef.current = Date.now();
+      isRecordingRef.current = true;
       setRecordingElapsed(0);
       setIsRecordingActive(true);
       t.done(startedNative ? "recording with noise suppression" : "recording with expo-audio");
@@ -205,9 +214,12 @@ export const useVoiceRecord = ({
       nativeRecorderRef.current = null;
       activeRecorderRef.current = null;
       recordingStartedAtRef.current = null;
+      isRecordingRef.current = false;
+      setIsRecordingActive(false);
       await exitRecordingAudioMode().catch(() => {});
       Alert.alert("Error", "Failed to start recording.");
     } finally {
+      isAudioRequestingRef.current = false;
       setIsAudioRequesting(false);
       isPreparingRef.current = false;
       setCountdownSeconds(recordingDuration);
@@ -215,13 +227,20 @@ export const useVoiceRecord = ({
   };
 
   const stopRecordingAsync = async () => {
-    if (!isRecordingActive) {
+    if (!isRecordingRef.current) {
+      stopTimer();
       setIsRecordingActive(false);
       setRecordingElapsed(0);
       setCountdownSeconds(recordingDuration);
       return;
     }
 
+    // Exit recording UI immediately before stopping hardware and running Whisper.
+    isRecordingRef.current = false;
+    isAudioRequestingRef.current = true;
+    stopTimer();
+    setIsRecordingActive(false);
+    setRecordingElapsed(0);
     setIsAudioRequesting(true);
     const t = track("STOP RECORDING");
 
@@ -262,20 +281,23 @@ export const useVoiceRecord = ({
       t.step("length measured");
       t.step("running local transcription");
 
-      const whisperContext = await initWhisper({
-        filePath: whisperModel,
-      });
-
-      let transcribedText: string;
+      let transcribedText = "";
       try {
-        const { promise } = whisperContext.transcribe(uri, {
-          language: "en",
-          tokenTimestamps: false,
+        const whisperContext = await initWhisper({
+          filePath: whisperModel,
         });
-        const response = await promise;
-        transcribedText = response.result;
-      } finally {
-        await whisperContext.release();
+        try {
+          const { promise } = whisperContext.transcribe(uri, {
+            language: "en",
+            tokenTimestamps: false,
+          });
+          const response = await promise;
+          transcribedText = response?.result ?? "";
+        } finally {
+          await whisperContext.release();
+        }
+      } catch (whisperErr) {
+        logSafeWarn("Local Whisper transcription failed; saving audio without transcript", whisperErr);
       }
 
       console.log("[Whisper] Raw Output:", JSON.stringify(transcribedText));
@@ -324,6 +346,8 @@ export const useVoiceRecord = ({
       nativeRecorderRef.current = null;
       activeRecorderRef.current = null;
       recordingStartedAtRef.current = null;
+      isRecordingRef.current = false;
+      isAudioRequestingRef.current = false;
       setIsRecordingActive(false);
       setRecordingElapsed(0);
       setCountdownSeconds(recordingDuration);
@@ -336,9 +360,9 @@ export const useVoiceRecord = ({
   };
 
   const handleMicrophonePress = async () => {
-    if (isAudioRequesting) return;
+    if (isAudioRequestingRef.current) return;
 
-    if (isRecordingActive) {
+    if (isRecordingRef.current) {
       await stopRecordingAsync();
       return;
     }
@@ -356,18 +380,14 @@ export const useVoiceRecord = ({
   useEffect(() => {
     if (isRecordingActive) {
       recordingTimerRef.current = setInterval(() => {
-        setRecordingElapsed((prev) => Number((prev + 0.1).toFixed(1)));
-      }, 100);
-    } else if (recordingTimerRef.current) {
-      clearInterval(recordingTimerRef.current);
-      recordingTimerRef.current = null;
+        const startedAt = recordingStartedAtRef.current;
+        if (!startedAt) return;
+        setRecordingElapsed(Math.floor((Date.now() - startedAt) / 1000));
+      }, 1000);
+    } else {
+      stopTimer();
     }
-    return () => {
-      if (recordingTimerRef.current) {
-        clearInterval(recordingTimerRef.current);
-        recordingTimerRef.current = null;
-      }
-    };
+    return () => stopTimer();
   }, [isRecordingActive]);
 
   useEffect(() => {
@@ -376,10 +396,7 @@ export const useVoiceRecord = ({
         clearInterval(countdownIntervalRef.current);
         countdownIntervalRef.current = null;
       }
-      if (recordingTimerRef.current) {
-        clearInterval(recordingTimerRef.current);
-        recordingTimerRef.current = null;
-      }
+      stopTimer();
       if (nativeRecorderRef.current) {
         const native = nativeRecorderRef.current;
         nativeRecorderRef.current = null;
