@@ -3682,6 +3682,49 @@ const handleExtractContents = async (nestedBundle: any, nestedBundleFile: any) =
     );
   }
 
+  const handleVideoRecorded = async (videoUri: string) => {
+    const t = track("SAVE VIDEO");
+    try {
+      // iOS records .mov, but the server only accepts .mp4/.webm. CameraModal asks
+      // iOS for H.264, so the same bytes are saved under an .mp4 name.
+      const finalExt = ".mp4";
+      const extClean = "mp4";
+      const fileName = getDefaultFileName("video", finalExt);
+      const localId = newLocalFileId();
+      const cat = categoryFromExt(extClean);
+
+      const { localUri } = await saveLocal({
+        localId,
+        name: fileName,
+        type: cat,
+        contentType: extClean,
+        sourceUri: videoUri,
+        destExt: finalExt,
+        creator: email,
+      });
+      t.step("saved locally");
+
+      setUserFiles((prev) => [
+        optimisticRow({
+          localId,
+          name: fileName,
+          type: cat,
+          contentType: extClean,
+          localUri,
+          creator: email,
+        }) as any,
+        ...prev,
+      ]);
+      bumpFileListScrollTop();
+
+      markLocalChangePending();
+      t.done(truncateNameForLog(fileName));
+    } catch (e: any) {
+      t.fail("video save", e);
+      Alert.alert("Error", e?.message ?? "Could not save video.");
+    }
+  };
+
   if (screen === "signup") {
     return (
       <SignUpScreen
@@ -3892,6 +3935,7 @@ const handleExtractContents = async (nestedBundle: any, nestedBundleFile: any) =
         isVisible={isCameraVisible}
         onClose={() => setIsCameraVisible(false)}
         onPhotoTaken={handlePhotoTaken}
+        onVideoRecorded={handleVideoRecorded}
       />
 
       <SearchFilterModal
