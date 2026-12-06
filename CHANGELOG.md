@@ -1,3 +1,9 @@
+## [1.1.0](https://github.com/cse120-ucm/F26-CSE-402/compare/v1.0.0...v1.1.0) (2026-12-06)
+
+### Features
+
+* extract on-screen text from videos with OCR (web) ([80f6043](https://github.com/cse120-ucm/F26-CSE-402/commit/80f60431654ff6105826bdb2eadf24355d979a51))
+
 ## 1.0.0 (2026-12-03)
 
 ### Features
