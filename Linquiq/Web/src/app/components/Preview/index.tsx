@@ -11,6 +11,7 @@ import { sanitizeHtml } from "@/lib/client/sanitizeHtml";
 import { PrivateDocumentPreview } from "@/app/components/Preview/PrivateDocumentPreview";
 import { privateFileSrc } from "@/lib/client/privateFileSrc";
 import { TranscribeButton } from "@/app/components/TranscribeButton";
+import { VideoOCRButton } from "@/app/components/VideoOCRButton";
 import { OcrButton } from "@/app/components/OcrButton";
 import { QrLinks } from "@/app/components/QrLinks"; 
 import { SuggestedLinks } from "@/app/components/Preview/SuggestedLinks";
@@ -173,6 +174,7 @@ export const Preview = () => {
                         }} controls={true} />
                         
                         <TranscribeButton fileId={id!} fileUrl={mediaSrc!} />
+                        <VideoOCRButton key={id} src={mediaSrc!} fileId={id!} fileName={previewedFile?.name} videoRef={videoRef} />
                     </div>
                 )
             }
