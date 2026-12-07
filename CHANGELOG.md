@@ -1,3 +1,9 @@
+## [1.2.0](https://github.com/cse120-ucm/F26-CSE-402/compare/v1.1.0...v1.2.0) (2026-12-07)
+
+### Features
+
+* record video in the mobile camera ([528de41](https://github.com/cse120-ucm/F26-CSE-402/commit/528de416d1c4b908d0d1074ee9c7a910e2119ac9))
+
 ## [1.1.0](https://github.com/cse120-ucm/F26-CSE-402/compare/v1.0.0...v1.1.0) (2026-12-06)
 
 ### Features
