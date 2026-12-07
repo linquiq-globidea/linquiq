@@ -14,7 +14,7 @@ export const OcrButton = ({
     fileName?: string;
 }) => {
     const [isExtracting, setIsExtracting] = useState(false);
-    const [progress, setProgress] = useState<string>("Extract Text (OCR)");
+    const [progress, setProgress] = useState<string>("Extract Text");
     const [extractedText, setExtractedText] = useState<string | null>(null);
 
     const saveOcrAsNote = useCallback(async (text: string) => {

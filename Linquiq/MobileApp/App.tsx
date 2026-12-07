@@ -3537,12 +3537,89 @@ const handleExtractContents = async (nestedBundle: any, nestedBundleFile: any) =
   const handleExtractText = async (imageUri: string) => {
     try {
       const extractedText = await extractImageText(imageUri);
+      if (!extractedText || !extractedText.trim()) {
+        Alert.alert("No text found", "No readable text was detected in this image.");
+        return;
+      }
+
+      // Save the extracted text as a new note locally, even if offline, and queue it for server sync.
+      const rawImageId = String(selectedFile?.id ?? "").trim();
+      const noteLocalId = newLocalFileId();
+      const baseLabel =
+        String(selectedFile?.name ?? "Image")
+          .replace(/\.[^.]+$/, "")
+          .replace(/[\\/:*?"<>|]/g, "_")
+          .trim()
+          .slice(0, 45) || "Image";
+      const noteFileName = `OCR - ${baseLabel}.txt`;
+      const noteDisplayName = noteFileName.replace(/\.txt$/, "");
+
+      await saveLocal({
+        localId: noteLocalId,
+        name: noteFileName,
+        type: "Note",
+        contentType: "txt",
+        content: extractedText,
+        creator: email,
+      });
+
+      // Optimistic UI update: show the new note in the list immediately, even before server sync.
+      const noteRow = optimisticRow({
+        localId: noteLocalId,
+        name: noteDisplayName,
+        type: "Note",
+        contentType: "txt",
+        content: extractedText,
+        creator: email,
+      }) as any;
+
+      // If the image has a valid ID, create a new bundle linking the image and the extracted text note.
+      if (rawImageId) {
+        const bundleLocalId = newLocalFileId();
+        const bundleName = "Image OCR";
+
+        // Save the new bundle locally first — works offline, enqueues creation for later.
+        await upsertBundle({
+          id: bundleLocalId,
+          name: bundleName,
+          type: "Link",
+          created_at: new Date().toISOString(),
+          creator: email ?? null,
+          child_ids: JSON.stringify([rawImageId, noteLocalId]),
+          dirty: 1,
+          deleted: 0,
+        });
+
+        // Queue the bundle creation for server sync.
+        await enqueue({
+          op: "create_bundle",
+          localBundleId: bundleLocalId,
+          childLocalIds: [rawImageId, noteLocalId],
+        });
+
+        // Optimistic UI update: show the new bundle in the list immediately, even before server sync.
+        const syntheticBundle = {
+          id: bundleLocalId,
+          name: bundleName,
+          type: "Link",
+          typeColor: colorFromCategory("Link"),
+          bundledFileIds: [rawImageId, noteLocalId],
+          files: [selectedFile, noteRow].filter(Boolean),
+          content: `linq containing ${selectedFile ? 2 : 1} file(s)`,
+          createdAt: new Date().toISOString(),
+          creator: email ?? "",
+          dirty: 1,
+        };
+
+        setUserFiles((prev) => [noteRow, ...prev]);
+        setBundles((prev) => [syntheticBundle, ...prev]);
+      } else {
+        setUserFiles((prev) => [noteRow, ...prev]);
+      }
 
       setIsFileDetailVisible(false);
-      await new Promise<void>((resolve) => setTimeout(resolve, 450));
-
-      setNoteText(extractedText);
-      setIsNoteModalVisible(true);
+      bumpFileListScrollTop();
+      markLocalChangePending();
     } catch (error: any) {
       Alert.alert(
         "OCR unavailable",

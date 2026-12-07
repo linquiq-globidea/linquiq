@@ -922,7 +922,7 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
                       }}
                     >
                       <Text style={{ color: "white", fontSize: 15, fontWeight: "600" }}>
-                        {isExtractingText ? "Extracting Text…" : "Extract Text (OCR)"}
+                        {isExtractingText ? "Extracting Text…" : "Extract Text"}
                       </Text>
                     </TouchableOpacity>
                   )}
