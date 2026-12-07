@@ -56,7 +56,7 @@ describe("OcrButton", () => {
 
     render(<OcrButton fileId="img-1" fileUrl="/api/files/content/img-1" fileName="badge.png" />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Extract Text (OCR)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Extract Text" }));
 
     expect(await screen.findByText("Conference Badge Text")).toBeTruthy();
     expect(await screen.findByText("Saved & Linqed!")).toBeTruthy();
@@ -72,8 +72,8 @@ describe("OcrButton", () => {
     } as unknown as Response);
 
     render(<OcrButton fileId="img-1" fileUrl="/api/files/content/img-1" fileName="blank.png" />);
-    fireEvent.click(screen.getByRole("button", { name: "Extract Text (OCR)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Extract Text" }));
 
-    expect(await screen.findByRole("button", { name: "Extract Text (OCR)" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Extract Text" })).toBeTruthy();
   });
 });
