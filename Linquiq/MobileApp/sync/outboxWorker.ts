@@ -22,8 +22,9 @@ import {
   type OutboxPayload,
 } from '../db/outbox';
 import type { OutboxRow } from '../db/schema';
-import { markFileSynced, markBundleSynced, resolveChildIdsForBundle, getBundleById, upsertBundle } from '../db/fileRepo';
+import { markFileSynced, markBundleSynced, resolveChildIdsForBundle, getBundleById, upsertBundle, resolveSyncedFileId } from '../db/fileRepo';
 import { migrateListThumbCache } from '../utils/listThumbCache';
+import { extractImageText } from '../utils/extractImageText';
 
 const MAX_RETRIES = 5;
 
@@ -32,6 +33,7 @@ function sortOutboxJobs(jobs: OutboxRow[]): OutboxRow[] {
   const opRank = (op: string) => {
     if (op === 'upload_file' || op === 'upload_blob') return 0;
     if (op === 'transcribe_audio') return 1;
+    if (op === 'ocr_image') return 1;
     if (op === 'delete') return 2;
     if (op === 'create_bundle') return 3;
     if (op === 'add_to_bundle' || op === 'remove_from_bundle' || op === 'rename_bundle' || op === 'rename_file') return 4;
@@ -82,6 +84,7 @@ for (let i = 0; i < jobs.length; i++) {
         job.retries >= MAX_RETRIES &&
         payload.op !== 'create_bundle' &&
         payload.op !== 'transcribe_audio' &&
+        payload.op !== 'ocr_image' &&
         payload.op !== 'add_to_bundle' &&
         payload.op !== 'remove_from_bundle' &&
         payload.op !== 'rename_bundle' &&
@@ -237,6 +240,55 @@ async function processJob(payload: OutboxPayload): Promise<void> {
 
       break;
     }
+
+    case 'ocr_image': {
+      const { localImageId, imageUri, imageName } = payload;
+      const text = await extractImageText(imageUri);
+      
+      // Link OCR result to a note
+      if (text && text.trim()) {
+        const targetImageId = (await resolveSyncedFileId(localImageId)) ?? localImageId;
+        const noteId = newLocalFileId();
+        const bundleId = newLocalFileId();
+        const cleanBase =
+          String(imageName ?? 'Image')
+            .replace(/\.[^.]+$/, '')
+            .replace(/[\\/:*?"<>|]/g, '_')
+            .trim()
+            .slice(0, 45) || 'Image';
+
+        // create new note file locally
+        await saveLocal({
+          localId: noteId,
+          name: `OCR - ${cleanBase}.txt`,
+          type: 'Note',
+          contentType: 'txt',
+          content: text,
+          creator: 'me',
+        });
+
+        // create linq for original image and new note
+        await upsertBundle({
+          id: bundleId,
+          name: 'Image OCR',
+          type: 'Link',
+          created_at: new Date().toISOString(),
+          creator: 'me',
+          child_ids: JSON.stringify([targetImageId, noteId]),
+          dirty: 1,
+          deleted: 0,
+        });
+
+        // Queue bundle creation to sync to ArangoDB
+        await enqueue({
+          op: 'create_bundle',
+          localBundleId: bundleId,
+          childLocalIds: [targetImageId, noteId],
+        });
+      }
+      break;
+    }
+
     case 'upload_blob': {
       const { localId, content, name } = payload;
       // String PUT — do not use Blob or FileSystem.uploadAsync on Expo Go.
