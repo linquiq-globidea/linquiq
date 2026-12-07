@@ -1,3 +1,20 @@
+## [1.3.0](https://github.com/cse120-ucm/F26-CSE-402/compare/v1.2.0...v1.3.0) (2026-12-07)
+
+### Features
+
+* Change tab icon to Linquiq icon ([27396e4](https://github.com/cse120-ucm/F26-CSE-402/commit/27396e48486053574dfa11a2e8d19578afddd5ab))
+* Remove OCR/Whisper actions from upload area ([ae799b8](https://github.com/cse120-ucm/F26-CSE-402/commit/ae799b8b34df73b98f2933b2b1f781c7ca208638))
+* **search:** Add search in graph view ([2787c41](https://github.com/cse120-ucm/F26-CSE-402/commit/2787c41bb70165f98ac88401aac0473829f24bbd))
+
+### Tests
+
+* Fix extra variable from removed test ([7397804](https://github.com/cse120-ucm/F26-CSE-402/commit/73978048fb06b26b9d86143de1dc73605a21e517))
+* remove test that tests removed component ([545549c](https://github.com/cse120-ucm/F26-CSE-402/commit/545549c374fd69f66e1a60e5d20a79ccf0c728fa))
+
+### Chores
+
+* configure Vercel and fix video OCR import ([e88c857](https://github.com/cse120-ucm/F26-CSE-402/commit/e88c857900a7597f58c0a061c89d1b5d969e0705))
+
 ## [1.2.0](https://github.com/cse120-ucm/F26-CSE-402/compare/v1.1.0...v1.2.0) (2026-12-07)
 
 ### Features
