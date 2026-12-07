@@ -1,3 +1,20 @@
+## [1.4.0](https://github.com/cse120-ucm/F26-CSE-402/compare/v1.3.0...v1.4.0) (2026-12-07)
+
+### Features
+
+* **ocr:** save extracted text as a note ([2ef51ac](https://github.com/cse120-ucm/F26-CSE-402/commit/2ef51ac5daa45e8e086377d98b537defd589d164))
+* **outbox:** add image OCR jobs ([17e3ecf](https://github.com/cse120-ucm/F26-CSE-402/commit/17e3ecf9550c376c2c2f21a482fa0e67eb7957e8))
+* **sync:** add image OCR outbox jobs ([f6fd1a7](https://github.com/cse120-ucm/F26-CSE-402/commit/f6fd1a7df0854e62f328c0dda052b7736c841a9f))
+
+### Bug Fixes
+
+* remove unused var ([8d3c743](https://github.com/cse120-ucm/F26-CSE-402/commit/8d3c7437704879079dd7dcf6860eabef3485aed2))
+* Undo change that causes test failure ([2eebd9a](https://github.com/cse120-ucm/F26-CSE-402/commit/2eebd9a7f5a94982729353a3dfc4b9c1e2ffdcb3))
+
+### Chores
+
+* make text more natural (remove "OCR" from extract text) ([892e57c](https://github.com/cse120-ucm/F26-CSE-402/commit/892e57c92c863dbe65d40db0d2d89b5cf2a87360))
+
 ## [1.3.0](https://github.com/cse120-ucm/F26-CSE-402/compare/v1.2.0...v1.3.0) (2026-12-07)
 
 ### Features
