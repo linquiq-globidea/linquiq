@@ -101,8 +101,8 @@ const RELATIONSHIP_PRESETS = [
   "CONTAINS",
   "TRANSCRIPT_OF",
   "REFERENCES",
-  "FOLLOW_UP", 
-  "KNOWS"
+  "FOLLOW_UP",
+  "KNOWS",
 ];
 
 function getEndpointId(endpoint: string | GraphNode): string {
@@ -120,6 +120,7 @@ export const GraphCanvas = () => {
   const [selectedTypes, setSelectedTypes] = useState<Set<string>>(
     new Set(["Linq", "Document", "Note", "Recording", "Image"])
   );
+  const [searchQuery, setSearchQuery] = useState<string>("");
   const [focusedNode, setFocusedNode] = useState<GraphNode | null>(null);
   const [activeNeighbors, setActiveNeighbors] = useState<{
     hop1: Set<string>;
@@ -143,6 +144,8 @@ export const GraphCanvas = () => {
   const filesMap = useFileStore((state) => state.files);
   const graphFocusNodeId = useFileStore((state) => state.graphFocusNodeId);
   const SetGraphFocusNodeId = useFileStore((state) => state.SetGraphFocusNodeId);
+  const storeSearchQuery = useFileStore((state) => state.searchQuery);
+  const storeSearchResults = useFileStore((state) => state.searchResults);
 
   const loadClusters = useCallback(async () => {
     try {
@@ -224,6 +227,64 @@ export const GraphCanvas = () => {
     [filteredData.links]
   );
 
+  const activeSearchTerm = storeSearchQuery.trim().toLowerCase();
+  const isSearchActive = activeSearchTerm.length > 0;
+
+  const matchedNodeIds = useMemo(() => {
+    if (!isSearchActive) return new Set<string>();
+    const matches = new Set<string>();
+
+    if (Array.isArray(storeSearchResults)) {
+      for (const r of storeSearchResults) {
+        if (r?.file?.id) matches.add(r.file.id);
+      }
+    }
+
+    for (const n of filteredData.nodes) {
+      const display = (getDisplayFileName(n.name, n.type) || "").toLowerCase();
+      const rawName = (n.name || "").toLowerCase();
+      const category = getFileType(n.type).toLowerCase();
+      const desc = (n.description || "").toLowerCase();
+      if (
+        display.includes(activeSearchTerm) ||
+        rawName.includes(activeSearchTerm) ||
+        category.includes(activeSearchTerm) ||
+        desc.includes(activeSearchTerm)
+      ) {
+        matches.add(n.id);
+      }
+    }
+
+    return matches;
+  }, [isSearchActive, storeSearchResults, filteredData.nodes, activeSearchTerm]);
+
+  // Keep matched nodes, their full cluster members, and 1-2 hop subgraph neighbors visible
+  const searchSubgraphIds = useMemo(() => {
+    if (matchedNodeIds.size === 0) return new Set<string>();
+    const visible = new Set<string>(matchedNodeIds);
+
+    if (clustersData?.clusters) {
+      for (const cluster of clustersData.clusters) {
+        if (cluster.memberIds.some((id) => matchedNodeIds.has(id))) {
+          cluster.memberIds.forEach((id) => visible.add(id));
+        }
+      }
+    }
+
+    for (const matchId of matchedNodeIds) {
+      const { hop1, hop2 } = computeHops(matchId, filteredData.links);
+      hop1.forEach((id) => visible.add(id));
+      hop2.forEach((id) => visible.add(id));
+    }
+
+    return visible;
+  }, [matchedNodeIds, clustersData, computeHops, filteredData.links]);
+
+  const matchedNodes = useMemo(
+    () => filteredData.nodes.filter((n) => matchedNodeIds.has(n.id)),
+    [filteredData.nodes, matchedNodeIds]
+  );
+
   // Automatically select node, highlight its cluster, and center camera when opened from List/Preview
   useEffect(() => {
     if (!graphFocusNodeId || graphData.nodes.length === 0) return;
@@ -246,7 +307,6 @@ export const GraphCanvas = () => {
     setSelectedLink(null);
     setActiveNeighbors(computeHops(targetNode.id, graphData.links));
 
-    // Check if this node belongs to a cluster so its cluster is immediately highlighted
     if (clustersData?.clusters) {
       const parentCluster = clustersData.clusters.find((c) =>
         c.memberIds.includes(targetNode.id)
@@ -259,7 +319,6 @@ export const GraphCanvas = () => {
       }
     }
 
-    // Center and zoom once ForceGraph2D assigns layout coordinates
     const timer = setTimeout(() => {
       const liveNode =
         filteredData.nodes.find((n) => n.id === targetNode.id) || targetNode;
@@ -281,25 +340,73 @@ export const GraphCanvas = () => {
     SetGraphFocusNodeId,
   ]);
 
+  const openNodePreview = useCallback(
+  (node: GraphNode) => {
+    SetPreviewedFile({
+      id: node.id,
+      creator_id: "",
+      name: node.name,
+      type: node.type,
+      description: node.description ?? null,
+      file_id: node.file_id ?? null,
+      createdAt: node.createdAt,
+      creator_email: node.creator_email,
+    } as File);
+    SetLayoutState(1);
+  },
+  [SetPreviewedFile, SetLayoutState]
+);
+
   const handleNodeClick = (node: GraphNode) => {
+  setSelectedLink(null);
+  openNodePreview(node);
+
+  if (focusedNode?.id === node.id) {
+    setFocusedNode(null);
+    setActiveNeighbors({ hop1: new Set(), hop2: new Set() });
+    return;
+  }
+  setFocusedNode(node);
+  setActiveNeighbors(computeHops(node.id));
+
+  if (clustersData?.clusters) {
+    const parentCluster = clustersData.clusters.find((c) =>
+      c.memberIds.includes(node.id)
+    );
+    setActiveClusterId(parentCluster ? parentCluster.clusterId : null);
+  }
+
+  fgRef.current?.centerAt(node.x, node.y, 800);
+  fgRef.current?.zoom(2.5, 800);
+};
+
+const handleNodeHover = (node: GraphNode | null) => {
+  if (hoverTimerRef.current) {
+    clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = null;
+  }
+
+  if (node) {
+    hoverTimerRef.current = setTimeout(() => {
+      openNodePreview(node);
+    }, 1000);
+  }
+};
+
+  const handleFocusSearchMatch = (node: GraphNode) => {
     setSelectedLink(null);
-    if (focusedNode?.id === node.id) {
-      setFocusedNode(null);
-      setActiveNeighbors({ hop1: new Set(), hop2: new Set() });
-      return;
-    }
     setFocusedNode(node);
     setActiveNeighbors(computeHops(node.id));
-
     if (clustersData?.clusters) {
       const parentCluster = clustersData.clusters.find((c) =>
         c.memberIds.includes(node.id)
       );
       setActiveClusterId(parentCluster ? parentCluster.clusterId : null);
     }
-
-    fgRef.current?.centerAt(node.x, node.y, 800);
-    fgRef.current?.zoom(2.5, 800);
+    if (typeof node.x === "number" && typeof node.y === "number") {
+      fgRef.current?.centerAt(node.x, node.y, 750);
+      fgRef.current?.zoom(2.4, 750);
+    }
   };
 
   const handleLinkClick = (link: GraphLink) => {
@@ -317,29 +424,6 @@ export const GraphCanvas = () => {
       fgRef.current.zoom(2.2, 800);
       setFocusedNode(centroidNode);
       setActiveNeighbors(computeHops(centroidNode.id));
-    }
-  };
-
-  const handleNodeHover = (node: GraphNode | null) => {
-    if (hoverTimerRef.current) {
-      clearTimeout(hoverTimerRef.current);
-      hoverTimerRef.current = null;
-    }
-
-    if (node) {
-      hoverTimerRef.current = setTimeout(() => {
-        SetPreviewedFile({
-          id: node.id,
-          creator_id: "",
-          name: node.name,
-          type: node.type,
-          description: node.description ?? null,
-          file_id: node.file_id ?? null,
-          createdAt: node.createdAt,
-          creator_email: node.creator_email,
-        } as File);
-        SetLayoutState(1);
-      }, 1000);
     }
   };
 
@@ -434,7 +518,6 @@ export const GraphCanvas = () => {
     await loadClusters();
   };
 
-  // All edges connected to the currently focused node
   const focusedNodeLinks = useMemo(() => {
     if (!focusedNode) return [];
     return filteredData.links.filter((l) => {
@@ -444,7 +527,6 @@ export const GraphCanvas = () => {
     });
   }, [focusedNode, filteredData.links]);
 
-  // Parent cluster of the currently focused node (if any)
   const focusedNodeCluster = useMemo(() => {
     if (!focusedNode || !clustersData?.clusters) return null;
     return (
@@ -455,7 +537,7 @@ export const GraphCanvas = () => {
 
   return (
     <div style={{ position: "relative", width: "100%", height: "100%", background: "#1f242f" }}>
-      {/* Media Type Filter Bar */}
+      {/* Media Type Filter + Graph Search Bar */}
       <div
         style={{
           position: "absolute",
@@ -463,41 +545,135 @@ export const GraphCanvas = () => {
           left: "1rem",
           zIndex: 10,
           display: "flex",
-          gap: "0.5rem",
-          background: "rgba(42, 46, 62, 0.85)",
-          padding: "0.5rem 0.75rem",
-          borderRadius: "8px",
-          backdropFilter: "blur(6px)",
+          flexDirection: "column",
+          gap: "0.45rem",
+          maxWidth: "calc(100% - 22rem)",
         }}
       >
-        {Object.keys(COLOR_MAP)
-          .filter((t) => t !== "Unknown")
-          .map((category) => {
-            const active = selectedTypes.has(category);
-            return (
-              <button
-                key={category}
-                onClick={() => {
-                  const next = new Set(selectedTypes);
-                  if (active) next.delete(category);
-                  else next.add(category);
-                  setSelectedTypes(next);
-                }}
-                style={{
-                  border: `1px solid ${COLOR_MAP[category]}`,
-                  background: active ? COLOR_MAP[category] : "transparent",
-                  color: active ? "#111" : "#fff",
-                  borderRadius: "4px",
-                  padding: "0.25rem 0.5rem",
-                  cursor: "pointer",
-                  fontSize: "0.75rem",
-                  fontWeight: 600,
-                }}
-              >
-                {category}
-              </button>
-            );
-          })}
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: "0.5rem",
+            background: "rgba(42, 46, 62, 0.88)",
+            padding: "0.5rem 0.75rem",
+            borderRadius: "8px",
+            backdropFilter: "blur(6px)",
+          }}
+        >
+          {Object.keys(COLOR_MAP)
+            .filter((t) => t !== "Unknown")
+            .map((category) => {
+              const active = selectedTypes.has(category);
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  onClick={() => {
+                    const next = new Set(selectedTypes);
+                    if (active) next.delete(category);
+                    else next.add(category);
+                    setSelectedTypes(next);
+                  }}
+                  style={{
+                    border: `1px solid ${COLOR_MAP[category]}`,
+                    background: active ? COLOR_MAP[category] : "transparent",
+                    color: active ? "#111" : "#fff",
+                    borderRadius: "4px",
+                    padding: "0.25rem 0.5rem",
+                    cursor: "pointer",
+                    fontSize: "0.75rem",
+                    fontWeight: 600,
+                  }}
+                >
+                  {category}
+                </button>
+              );
+            })}
+
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search graph..."
+            aria-label="Search graph"
+            style={{
+              background: "rgba(17, 24, 39, 0.75)",
+              color: "#fff",
+              border: "1px solid rgba(255, 255, 255, 0.2)",
+              borderRadius: "4px",
+              padding: "0.25rem 0.5rem",
+              fontSize: "0.75rem",
+              width: "160px",
+              outline: "none",
+            }}
+          />
+
+          {isSearchActive && (
+            <span style={{ fontSize: "0.72rem", color: "#fbbf24", fontWeight: 600 }}>
+              {matchedNodes.length} match{matchedNodes.length === 1 ? "" : "es"}
+            </span>
+          )}
+        </div>
+
+        {isSearchActive && (
+          <div
+            style={{
+              background: "rgba(31, 36, 47, 0.95)",
+              border: "1px solid rgba(255, 255, 255, 0.14)",
+              borderRadius: "8px",
+              padding: "0.4rem 0.5rem",
+              maxHeight: "180px",
+              overflowY: "auto",
+              width: "260px",
+              boxShadow: "0 8px 24px rgba(0, 0, 0, 0.4)",
+            }}
+          >
+            {matchedNodes.length === 0 ? (
+              <div style={{ fontSize: "0.73rem", color: "#9ca3af", padding: "0.25rem 0.4rem" }}>
+                No matching nodes in graph.
+              </div>
+            ) : (
+              matchedNodes.map((node) => (
+                <button
+                  key={node.id}
+                  type="button"
+                  onClick={() => handleFocusSearchMatch(node)}
+                  style={{
+                    width: "100%",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "0.4rem",
+                    background: "transparent",
+                    border: "none",
+                    borderRadius: "4px",
+                    padding: "0.3rem 0.45rem",
+                    color: "#fbbf24",
+                    fontSize: "0.74rem",
+                    textAlign: "left",
+                    cursor: "pointer",
+                  }}
+                >
+                  <span
+                    style={{
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                      fontWeight: 600,
+                    }}
+                  >
+                    {getDisplayFileName(node.name, node.type) || "Untitled"}
+                  </span>
+                  <span style={{ fontSize: "0.66rem", color: "#9ca3af", flexShrink: 0 }}>
+                    {getFileType(node.type)}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        )}
       </div>
 
       {/* Cluster Observer Panel (Top-Right) */}
@@ -960,6 +1136,13 @@ export const GraphCanvas = () => {
         nodeColor={(node: GraphNode) => {
           const cat = getFileType(node.type);
           const baseColor = COLOR_MAP[cat] || COLOR_MAP.Unknown;
+
+          if (isSearchActive) {
+            if (matchedNodeIds.has(node.id)) return "#38bdf8";
+            if (searchSubgraphIds.has(node.id)) return baseColor;
+            return "rgba(255,255,255,0.1)";
+          }
+
           if (!focusedNode) return baseColor;
           if (node.id === focusedNode.id) return "#ffffff";
           if (activeNeighbors.hop1.has(node.id) || activeNeighbors.hop2.has(node.id))
@@ -975,18 +1158,27 @@ export const GraphCanvas = () => {
         ) => {
           const label = getDisplayFileName(node.name, node.type) || "Untitled";
           const scale = typeof globalScale === "number" && globalScale > 0 ? globalScale : 1;
-          const fontSize = Math.max(12 / scale, 3.5);
+          const isMatched = matchedNodeIds.has(node.id);
+          const fontSize = Math.max((isMatched ? 14 : 12) / scale, 3.5);
 
           ctx.save();
-          ctx.font = `${fontSize}px sans-serif`;
+          ctx.font = `${isMatched ? "700 " : ""}${fontSize}px sans-serif`;
           ctx.textAlign = "center";
           ctx.textBaseline = "top";
 
-          const isDimmed =
-            focusedNode &&
-            node.id !== focusedNode.id &&
-            !activeNeighbors.hop1.has(node.id);
-          ctx.fillStyle = isDimmed ? "rgba(255,255,255,0.2)" : "#ffffff";
+          const isDimmed = isSearchActive
+            ? !searchSubgraphIds.has(node.id)
+            : Boolean(
+                focusedNode &&
+                  node.id !== focusedNode.id &&
+                  !activeNeighbors.hop1.has(node.id)
+              );
+
+          ctx.fillStyle = isMatched
+            ? "#38bdf8"
+            : isDimmed
+              ? "rgba(255,255,255,0.18)"
+              : "#ffffff";
           ctx.fillText(label, node.x ?? 0, (node.y ?? 0) + (7 + 2 / scale));
           ctx.restore();
         }}
@@ -994,6 +1186,15 @@ export const GraphCanvas = () => {
           if (selectedLink?.id === link.id) return "#fbbf24";
           const s = getEndpointId(link.source);
           const t = getEndpointId(link.target);
+
+          if (isSearchActive) {
+            if (matchedNodeIds.has(s) || matchedNodeIds.has(t)) return "#fbbf24";
+            if (searchSubgraphIds.has(s) && searchSubgraphIds.has(t)) {
+              return "rgba(215, 130, 126, 0.85)";
+            }
+            return "rgba(255, 255, 255, 0.06)";
+          }
+
           if (!focusedNode) return "rgba(215, 130, 126, 0.75)";
           if (s === focusedNode.id || t === focusedNode.id) return "#d7827e";
           return "rgba(255, 255, 255, 0.08)";
@@ -1002,6 +1203,9 @@ export const GraphCanvas = () => {
           if (selectedLink?.id === link.id) return 3.5;
           const s = getEndpointId(link.source);
           const t = getEndpointId(link.target);
+          if (isSearchActive && (matchedNodeIds.has(s) || matchedNodeIds.has(t))) {
+            return 3;
+          }
           return focusedNode && (s === focusedNode.id || t === focusedNode.id) ? 3 : 2;
         }}
         linkCanvasObjectMode={() => "after"}
@@ -1012,7 +1216,14 @@ export const GraphCanvas = () => {
         ) => {
           const sNode = typeof link.source === "object" ? link.source : null;
           const tNode = typeof link.target === "object" ? link.target : null;
-          if (!sNode || !tNode || sNode.x == null || tNode.x == null || sNode.y == null || tNode.y == null) {
+          if (
+            !sNode ||
+            !tNode ||
+            sNode.x == null ||
+            tNode.x == null ||
+            sNode.y == null ||
+            tNode.y == null
+          ) {
             return;
           }
 
@@ -1020,9 +1231,11 @@ export const GraphCanvas = () => {
           const isConnectedToFocused =
             focusedNode &&
             (sNode.id === focusedNode.id || tNode.id === focusedNode.id);
+          const isConnectedToMatch =
+            isSearchActive &&
+            (matchedNodeIds.has(sNode.id) || matchedNodeIds.has(tNode.id));
 
-          // Render relationship labels on edges connected to the focused node or selected edge
-          if (!isSelectedEdge && !isConnectedToFocused) return;
+          if (!isSelectedEdge && !isConnectedToFocused && !isConnectedToMatch) return;
 
           const label = link.relationship || "CONTAINS";
           const midX = (sNode.x + tNode.x) / 2;
@@ -1034,7 +1247,7 @@ export const GraphCanvas = () => {
           ctx.font = `600 ${fontSize}px sans-serif`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillStyle = isSelectedEdge ? "#fbbf24" : "#fcefef";
+          ctx.fillStyle = isSelectedEdge || isConnectedToMatch ? "#fbbf24" : "#fcefef";
           ctx.fillText(label, midX, midY);
           ctx.restore();
         }}
