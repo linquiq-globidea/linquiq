@@ -44,7 +44,9 @@ export async function GET(request: NextRequest) {
             FILTER e.owner_id == ${userId} AND LOWER(e.type) IN ["linq", "link", "bundle"]
             LET connected = (
               FOR v, edge, path IN 1..2 ANY e._id ${linksCol}
-                FILTER v.owner_id == ${userId}
+                FILTER v != null
+                  AND IS_SAME_COLLECTION(${entriesCol}, v)
+                  AND v.owner_id == ${userId}
                 RETURN DISTINCT {
                   id: v._key,
                   name: v.name,
