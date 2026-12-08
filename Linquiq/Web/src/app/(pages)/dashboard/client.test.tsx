@@ -112,4 +112,32 @@ describe("Dashboard client", () => {
       expect(deleteSpy).toHaveBeenCalledTimes(1);
     });
   });
+
+  it("renames the previewed file from the side peek header", async () => {
+    const renameSpy = vi.fn().mockResolvedValue(true);
+    useFileStore.setState({
+      renameFile: renameSpy,
+      previewedFile: {
+        id: "file-1",
+        creator_id: "u1",
+        name: "Expo Notes.txt",
+        type: "txt",
+        description: "Summary",
+        file_id: "k1",
+        createdAt: "2026-11-20T12:00:00.000Z",
+        creator_email: "test@example.com",
+      },
+    });
+  
+    render(<Dashboard />);
+  
+    fireEvent.click(screen.getByRole("button", { name: /Rename Expo Notes/i }));
+    const input = screen.getByRole("textbox", { name: /Rename Expo Notes/i });
+    fireEvent.change(input, { target: { value: "Updated Expo Notes" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+  
+    await waitFor(() => {
+      expect(renameSpy).toHaveBeenCalledWith("file-1", "Updated Expo Notes");
+    });
+  });
 });
