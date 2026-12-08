@@ -60,6 +60,13 @@ type FileDetailModalProps = {
    */
   hostedInModal?: boolean;
   onRename?: (name: string) => void | Promise<void>;
+    /** Saves a QR link as a note and groups it with the image. Throws on failure. */
+    onCreateQrNote?: (info: {
+      link: string;
+      host?: string;
+      imageId: string;
+      imageName?: string;
+    }) => void | Promise<void>;
 };
 
 // Strip HTML to plain text and preserve line breaks (web app uses <p>, <br>, etc.)
@@ -231,6 +238,7 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
   startFullscreen = false,
   hostedInModal = false,
   onRename,
+  onCreateQrNote,
 }) => {
   // ⚠️ Do NOT return before hooks; decide rendering after hooks run.
   const hidden = !isVisible || !selectedFile;
@@ -260,6 +268,7 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
     message?: string;
   }>({ status: "idle", links: [] });
   const qrScanToken = useRef(0);
+  const [qrNotes, setQrNotes] = useState<Record<string, "saving" | "saved" | "error">>({});
   const displayMediaUri: string | undefined = (() => {
     const primary = fileUrl && String(fileUrl).trim() !== "" ? fileUrl : undefined;
     if (primary) return primary;
@@ -274,6 +283,7 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
   useEffect(() => {
     qrScanToken.current += 1;
     setQrScan({ status: "idle", links: [] });
+    setQrNotes({});
   }, [selectedFile?.id, isVisible]);
 
   const handleScanQr = async () => {
@@ -307,6 +317,33 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
       ]
     );
   };
+
+    // Remove one result. Closing the last one returns to the scan button.
+    const dismissQrLink = (raw: string) => {
+      setQrScan((prev) => {
+        const links = prev.links.filter((l) => l.raw !== raw);
+        return links.length > 0 ? { ...prev, links } : { status: "idle", links: [] };
+      });
+    };
+  
+    const createQrNote = async (link: QrLink) => {
+      if (!onCreateQrNote || !selectedFile?.id) return;
+      const current = qrNotes[link.raw];
+      if (current === "saving" || current === "saved") return;
+      setQrNotes((p) => ({ ...p, [link.raw]: "saving" }));
+      try {
+        await onCreateQrNote({
+          link: link.url ?? link.raw,
+          host: link.host,
+          imageId: String(selectedFile.id),
+          imageName: selectedFile.name,
+        });
+        setQrNotes((p) => ({ ...p, [link.raw]: "saved" }));
+      } catch (e) {
+        logSafeError("qr note failed", e);
+        setQrNotes((p) => ({ ...p, [link.raw]: "error" }));
+      }
+    };
 
   const bundleLikeRow =
     typeLabel === "link" ||
@@ -910,64 +947,115 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
                   </TouchableOpacity>
 
                   {qrScan.status === "error" && (
-                    <Text style={{ marginTop: 8, color: "#B3261E", fontSize: 13 }}>
+                    <Text style={{ marginTop: 8, color: "#F87171", fontSize: 13 }}>
                       {qrScan.message}
                     </Text>
                   )}
                   {qrScan.status === "done" && qrScan.links.length === 0 && (
-                    <Text style={{ marginTop: 8, color: "#6B6B6B", fontSize: 13 }}>
+                    <Text style={{ marginTop: 8, color: "#fff", fontSize: 13 }}>
                       No QR code found in this image.
                     </Text>
                   )}
 
-                  {qrScan.links.map((link, i) => (
-                    <View
-                      key={`${i}-${link.raw}`}
-                      style={{
-                        marginTop: 10,
-                        padding: 12,
-                        borderRadius: 10,
-                        borderWidth: 1,
-                        borderColor: "#E5E5E5",
-                      }}
-                    >
-                      {link.kind === "web" && (
-                        <Text style={{ fontWeight: "700", fontSize: 15 }}>{link.host}</Text>
-                      )}
-                      {link.kind === "unsafe" && (
-                        <Text style={{ fontWeight: "700", color: "#B3261E", fontSize: 13 }}>
-                          ⚠️ Unsafe link type ({link.scheme}:) — not openable
-                        </Text>
-                      )}
-                      {link.warnings.map((w) => (
-                        <Text key={w} style={{ color: "#B3261E", fontSize: 12, marginTop: 2 }}>
-                          ⚠️ {qrWarningText(w)}
-                        </Text>
-                      ))}
-                      <Text selectable style={{ marginTop: 4, fontSize: 13, color: "#444" }}>
-                        {link.raw}
-                      </Text>
-                      <View style={{ flexDirection: "row", marginTop: 8 }}>
-                        {link.kind === "web" && (
-                          <TouchableOpacity
-                            onPress={() => confirmOpenQrLink(link)}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Open link to ${link.host}`}
-                            style={{ marginRight: 16 }}
-                          >
-                            <Text style={{ color: "#D7827E", fontWeight: "600" }}>Open</Text>
-                          </TouchableOpacity>
-                        )}
+                  {qrScan.links.map((link, i) => {
+                    const noteState = qrNotes[link.raw];
+                    return (
+                      <View
+                        key={`${i}-${link.raw}`}
+                        style={{
+                          marginTop: 10,
+                          padding: 12,
+                          paddingRight: 44,
+                          borderRadius: 10,
+                          borderWidth: 1,
+                          borderColor: "rgba(255,255,255,0.35)",
+                        }}
+                      >
                         <TouchableOpacity
-                          onPress={() => Clipboard.setString(link.raw)}
+                          onPress={() => dismissQrLink(link.raw)}
                           accessibilityRole="button"
-                          accessibilityLabel="Copy QR code contents"
+                          accessibilityLabel="Close link"
+                          style={{ position: "absolute", top: 4, right: 4, padding: 10 }}
                         >
-                          <Text style={{ color: "#D7827E", fontWeight: "600" }}>Copy</Text>
+                          <Text style={{ color: "#fff", fontSize: 16 }}>✕</Text>
                         </TouchableOpacity>
+
+                        {link.kind === "web" && (
+                          <Text style={{ fontWeight: "700", fontSize: 15, color: "#fff" }}>
+                            {link.host}
+                          </Text>
+                        )}
+                        {link.kind === "unsafe" && (
+                          <Text style={{ fontWeight: "700", color: "#F87171", fontSize: 13 }}>
+                            ⚠️ Unsafe link type ({link.scheme}:) — not openable
+                          </Text>
+                        )}
+                        {link.warnings.map((w) => (
+                          <Text key={w} style={{ color: "#F87171", fontSize: 12, marginTop: 2 }}>
+                            ⚠️ {qrWarningText(w)}
+                          </Text>
+                        ))}
+                        <Text selectable style={{ marginTop: 4, fontSize: 13, color: "#fff" }}>
+                          {link.raw}
+                        </Text>
+
+                        <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 8 }}>
+                          {link.kind === "web" && (
+                            <TouchableOpacity
+                              onPress={() => confirmOpenQrLink(link)}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Open link to ${link.host}`}
+                              style={{ marginRight: 16, paddingVertical: 4 }}
+                            >
+                              <Text style={{ color: "#D7827E", fontWeight: "600" }}>Open</Text>
+                            </TouchableOpacity>
+                          )}
+                          <TouchableOpacity
+                            onPress={() => Clipboard.setString(link.raw)}
+                            accessibilityRole="button"
+                            accessibilityLabel="Copy QR code contents"
+                            style={{ marginRight: 16, paddingVertical: 4 }}
+                          >
+                            <Text style={{ color: "#D7827E", fontWeight: "600" }}>Copy</Text>
+                          </TouchableOpacity>
+                          {onCreateQrNote && link.kind !== "unsafe" && (
+                            <TouchableOpacity
+                              onPress={() => void createQrNote(link)}
+                              disabled={noteState === "saving" || noteState === "saved"}
+                              accessibilityRole="button"
+                              accessibilityLabel="Create a note for this link"
+                              style={{ marginRight: 16, paddingVertical: 4 }}
+                            >
+                              <Text
+                                style={{
+                                  color: noteState === "error" ? "#F87171" : "#D7827E",
+                                  fontWeight: "600",
+                                }}
+                              >
+                                {noteState === "saving"
+                                  ? "Saving…"
+                                  : noteState === "saved"
+                                    ? "Note saved & linked"
+                                    : noteState === "error"
+                                      ? "Retry note"
+                                      : "Create note"}
+                              </Text>
+                            </TouchableOpacity>
+                          )}
+                          {noteState === "saved" && (
+                            <TouchableOpacity
+                              onPress={onClose}
+                              accessibilityRole="button"
+                              accessibilityLabel="Close note"
+                              style={{ paddingVertical: 4 }}
+                            >
+                              <Text style={{ color: "#D7827E", fontWeight: "600" }}>Close note</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
                       </View>
-                    </View>
-                  ))}
+                    );
+                  })}
                 </View>
               )}
 
