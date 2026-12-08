@@ -17,8 +17,6 @@ export const createFile = async (files, userId): Promise<(typeof entryTable.$inf
   const user = await client.users.getUser(userId);
   const email = user.primaryEmailAddress?.emailAddress ?? "oops, no email here";
 
-  await EmbeddingsPipeline.getInstance();
-
   for (const file of files) {
     const typeRaw = String(file.type ?? "").toLowerCase();
     const isLinq = isLinqType(typeRaw);

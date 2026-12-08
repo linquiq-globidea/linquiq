@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
+import { getAuthedUserId } from "@/lib/server/getAuthedUserId";
 import { createFile } from "@/lib/server/createFile";
 import type { FileData } from "@/lib/Types/Types";
 import { linkFiles } from "@/lib/server/linkFiles";
@@ -15,7 +15,7 @@ import {
 } from "@/lib/server/userQuota";
 
 export async function POST(request: NextRequest) {
-    const { userId } = await auth();
+    const userId = await getAuthedUserId(request);
 
     if (!userId) {
         return NextResponse.json(

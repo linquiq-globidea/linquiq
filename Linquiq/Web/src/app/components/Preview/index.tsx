@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import type { File } from "../State Manager/appManager";
 import { useFileStore } from "../State Manager/appManager";
-import { getFileUrl, type FileUrlResult } from "@/lib/server/getFileUrl";
+import { FileUrlResult } from "@/lib/server/getFileUrl";
 import { getFileType } from "@/lib/client/getFileType"
 import { VerticalDiv } from "../UILayout";
 import LinqPreview from "./Views/Linq";
@@ -11,18 +11,21 @@ import { sanitizeHtml } from "@/lib/client/sanitizeHtml";
 import { PrivateDocumentPreview } from "@/app/components/Preview/PrivateDocumentPreview";
 import { privateFileSrc } from "@/lib/client/privateFileSrc";
 import { TranscribeButton } from "@/app/components/TranscribeButton";
+import { VideoOCRButton } from "@/app/components/VideoOCRButton";
+import { OcrButton } from "@/app/components/OcrButton";
 import { QrLinks } from "@/app/components/QrLinks"; 
+import { SuggestedLinks } from "@/app/components/Preview/SuggestedLinks";
 
-const NoteView = ({fileUrl}: {fileUrl: string}) => {
+const NoteView = ({ fileUrl, refreshKey }: { fileUrl: string; refreshKey?: string | null }) => {
     const [fileSrc, setFileSrc] = useState<string | undefined>(undefined)
     useEffect(()=>{
         const GetFileSrc = async () => {
-            const fileSrc = await fetch(fileUrl as string)
+            const fileSrc = await fetch(fileUrl as string, { cache: "no-store" })
             const fileText = await fileSrc.text()
             setFileSrc(sanitizeHtml(fileText))
         }
         GetFileSrc()
-    }, [fileUrl])
+    }, [fileUrl, refreshKey])
 
     if(!fileSrc){
         return <div>
@@ -44,46 +47,54 @@ const NoteView = ({fileUrl}: {fileUrl: string}) => {
     )
 }
 
-
-
-
 export const Preview = () => {
     const previewedFile = useFileStore((state) => state.previewedFile)
     const layoutState = useFileStore((state)=>state.layoutState)
 
     const [fileUrl, SetFileUrl] = useState<FileUrlResult[] | undefined>(undefined);
-    const [fileType, SetFileType] = useState<string>(getFileType(previewedFile?.type || ""))
+    const fileType = getFileType(previewedFile?.type || "");
 
     const videoRef = useRef<HTMLVideoElement>(null);
 
-    useEffect(()=>{
+    useEffect(() => {
+        let cancelled = false
+        SetFileUrl(undefined)
 
-        const GetFileUrl = async (file: File) => {
-            const file_url = await getFileUrl(file, false);
-            const file_type = getFileType(file.type);
-            SetFileUrl(file_url)
-            SetFileType(file_type)
-            return file_url
+        if (!previewedFile || getFileType(previewedFile.type) !== "Linq") {
+            return
         }
 
+        const loadLinqMembers = async (file: File) => {
+            try {
+                const res = await fetch(`/api/files/${encodeURIComponent(file.id)}`, {
+                    credentials: "include",
+                    cache: "no-store",
+                })
+                if (!res.ok) throw new Error(`HTTP ${res.status}`)
+                const json = await res.json()
+                if (!cancelled) {
+                    SetFileUrl(Array.isArray(json.Linked) ? json.Linked : [])
+                }
+            } catch (err) {
+                console.error("Failed to load linq preview:", err)
+                if (!cancelled) SetFileUrl([])
+            }
+        }
 
-        if(previewedFile){
-            GetFileUrl(previewedFile)
+        loadLinqMembers(previewedFile)
+        return () => {
+            cancelled = true
         }
     }, [previewedFile])
 
-
     useEffect(()=>{
         if(layoutState === 1 && videoRef.current){
-            videoRef.current.play()
+            videoRef.current.play().catch(() => {})
         }
         else if(layoutState === 0 && videoRef.current){
             videoRef.current.pause()
         }
     }, [layoutState, videoRef])
-
-
-
 
     const DisplayFile = () => {
         const id = previewedFile?.id
@@ -136,6 +147,13 @@ export const Preview = () => {
                             objectPosition : "center",
                         }} />
                         <QrLinks imageSrc={mediaSrc!} fileId={id!} fileName={previewedFile?.name} />
+
+                        <OcrButton
+                            fileId={id!}
+                            fileUrl={mediaSrc!}
+                            fileName={previewedFile?.name}
+                        />
+                        <QrLinks imageSrc={mediaSrc!} />
                     </div>
                 )
             }
@@ -157,15 +175,17 @@ export const Preview = () => {
                         }} controls={true} />
                         
                         <TranscribeButton fileId={id!} fileUrl={mediaSrc!} />
+                        <VideoOCRButton key={id} src={mediaSrc!} fileId={id!} fileName={previewedFile?.name} videoRef={videoRef} />
                     </div>
                 )
             }
 
             case "Note" : {
                 return mediaSrc ? (
-                    <>
-                        <NoteView fileUrl={mediaSrc} />
-                    </>
+                    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+                        <NoteView fileUrl={mediaSrc} refreshKey={previewedFile?.description}/>
+                        <SuggestedLinks currentFileId={id!} />
+                    </div>
                 ) : <div>File not Found or something else when wrong...sorrry!</div>
             }
 
@@ -174,20 +194,14 @@ export const Preview = () => {
                     File type unexpected.
                 </div>
             }
-
-            
         }
-
     }
-
 
     return (
         <VerticalDiv style={{width : "100%", height : "100%", minHeight : 0, padding : "1rem", boxSizing : "border-box", overflowY : "auto", overscrollBehaviorY : "none"}}> 
-            
             {fileType==="Linq" && fileUrl !== undefined ? (
-                    <LinqPreview linq_data={fileUrl} />
-                ) : (DisplayFile())}
-                
-            
+                <LinqPreview linq_data={fileUrl} />
+            ) : (DisplayFile())}
         </VerticalDiv>
-    )}
+    )
+}

@@ -156,16 +156,7 @@ export async function verifyUpload(
   if (clientId && String(clientId).trim()) {
     body.clientIds = [String(clientId).trim()];
   }
-  // When a client UUID is sent, do not fall back to a legacy route that ignores it
-  // (that would create a new server id and rewrite the offline file id).
-  if (body.clientIds?.length) {
-    return await apiPost(`/files/verify`, body)
-  }
-  try {
-    return await apiPost(`/files/verify`, body)
-  } catch {
-    return await apiPost(`/file/verify`, body)
-  }
+  return await apiPost(`/files/verify`, body);
 }
 
 /** PUT a file from a local URI to S3 (presigned URL) */

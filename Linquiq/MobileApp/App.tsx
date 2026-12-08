@@ -27,6 +27,7 @@ import { Header } from "./components/Header";
 import { FileList } from "./components/FileList"; // <- ensure this is the updated version (refreshing/onRefresh + safe selectedFiles)
 import { BottomNavigation } from "./components/BottomNavigation";
 import { NoteModal } from "./components/NoteModal";
+import { extractImageText } from "./utils/extractImageText";
 import { FileDetailModal } from "./components/FileDetailModal";
 import { BundleModal } from "./components/BundleModal";
 import { NameLinqModal } from "./components/NameLinqModal";
@@ -402,14 +403,6 @@ function mergeRawWithMergedLists(
     const dirty = local.dirty === 1;
     const pending =
       pendingOptIds != null && pendingOptIds.has(id);
-
-    // When the server is reachable and this is a dirty pending upload, only include it
-    // if it still has a pending outbox job.  If the upload already completed,
-    // markFileSynced will clear dirty (and keep the same UUID id) — showing it now
-    // would create a duplicate alongside the server item.
-    if (dirty && serverReachable && pendingOptIds) {
-      if (!pendingOptIds.has(id)) return;
-    }
 
     if (dirty) {
       // Server deleted this id and there is no pending local job — drop it.
@@ -3612,6 +3605,100 @@ const handleExtractContents = async (nestedBundle: any, nestedBundleFile: any) =
     );
   };
 
+  const handleExtractText = async (imageUri: string) => {
+    try {
+      const extractedText = await extractImageText(imageUri);
+      if (!extractedText || !extractedText.trim()) {
+        Alert.alert("No text found", "No readable text was detected in this image.");
+        return;
+      }
+
+      // Save the extracted text as a new note locally, even if offline, and queue it for server sync.
+      const rawImageId = String(selectedFile?.id ?? "").trim();
+      const noteLocalId = newLocalFileId();
+      const baseLabel =
+        String(selectedFile?.name ?? "Image")
+          .replace(/\.[^.]+$/, "")
+          .replace(/[\\/:*?"<>|]/g, "_")
+          .trim()
+          .slice(0, 45) || "Image";
+      const noteFileName = `OCR - ${baseLabel}.txt`;
+      const noteDisplayName = noteFileName.replace(/\.txt$/, "");
+
+      await saveLocal({
+        localId: noteLocalId,
+        name: noteFileName,
+        type: "Note",
+        contentType: "txt",
+        content: extractedText,
+        creator: email,
+      });
+
+      // Optimistic UI update: show the new note in the list immediately, even before server sync.
+      const noteRow = optimisticRow({
+        localId: noteLocalId,
+        name: noteDisplayName,
+        type: "Note",
+        contentType: "txt",
+        content: extractedText,
+        creator: email,
+      }) as any;
+
+      // If the image has a valid ID, create a new bundle linking the image and the extracted text note.
+      if (rawImageId) {
+        const bundleLocalId = newLocalFileId();
+        const bundleName = "Image OCR";
+
+        // Save the new bundle locally first — works offline, enqueues creation for later.
+        await upsertBundle({
+          id: bundleLocalId,
+          name: bundleName,
+          type: "Link",
+          created_at: new Date().toISOString(),
+          creator: email ?? null,
+          child_ids: JSON.stringify([rawImageId, noteLocalId]),
+          dirty: 1,
+          deleted: 0,
+        });
+
+        // Queue the bundle creation for server sync.
+        await enqueue({
+          op: "create_bundle",
+          localBundleId: bundleLocalId,
+          childLocalIds: [rawImageId, noteLocalId],
+        });
+
+        // Optimistic UI update: show the new bundle in the list immediately, even before server sync.
+        const syntheticBundle = {
+          id: bundleLocalId,
+          name: bundleName,
+          type: "Link",
+          typeColor: colorFromCategory("Link"),
+          bundledFileIds: [rawImageId, noteLocalId],
+          files: [selectedFile, noteRow].filter(Boolean),
+          content: `linq containing ${selectedFile ? 2 : 1} file(s)`,
+          createdAt: new Date().toISOString(),
+          creator: email ?? "",
+          dirty: 1,
+        };
+
+        setUserFiles((prev) => [noteRow, ...prev]);
+        setBundles((prev) => [syntheticBundle, ...prev]);
+      } else {
+        setUserFiles((prev) => [noteRow, ...prev]);
+      }
+
+      setIsFileDetailVisible(false);
+      bumpFileListScrollTop();
+      markLocalChangePending();
+    } catch (error: any) {
+      Alert.alert(
+        "OCR unavailable",
+        error?.message ?? "Could not extract text from this image."
+      );
+    }
+  };
+
   const handleFilePress = (file: any) => {
     const fileAny = file as any;
     // Let press opacity animation paint before expensive open logic runs.
@@ -3743,6 +3830,49 @@ const handleExtractContents = async (nestedBundle: any, nestedBundleFile: any) =
     );
   }
 
+  const handleVideoRecorded = async (videoUri: string) => {
+    const t = track("SAVE VIDEO");
+    try {
+      // iOS records .mov, but the server only accepts .mp4/.webm. CameraModal asks
+      // iOS for H.264, so the same bytes are saved under an .mp4 name.
+      const finalExt = ".mp4";
+      const extClean = "mp4";
+      const fileName = getDefaultFileName("video", finalExt);
+      const localId = newLocalFileId();
+      const cat = categoryFromExt(extClean);
+
+      const { localUri } = await saveLocal({
+        localId,
+        name: fileName,
+        type: cat,
+        contentType: extClean,
+        sourceUri: videoUri,
+        destExt: finalExt,
+        creator: email,
+      });
+      t.step("saved locally");
+
+      setUserFiles((prev) => [
+        optimisticRow({
+          localId,
+          name: fileName,
+          type: cat,
+          contentType: extClean,
+          localUri,
+          creator: email,
+        }) as any,
+        ...prev,
+      ]);
+      bumpFileListScrollTop();
+
+      markLocalChangePending();
+      t.done(truncateNameForLog(fileName));
+    } catch (e: any) {
+      t.fail("video save", e);
+      Alert.alert("Error", e?.message ?? "Could not save video.");
+    }
+  };
+
   if (screen === "signup") {
     return (
       <SignUpScreen
@@ -3868,6 +3998,7 @@ const handleExtractContents = async (nestedBundle: any, nestedBundleFile: any) =
         onClose={() => setIsFileDetailVisible(false)}
         getTypeColor={getTypeColor}
         fetchUrl={fetchUrl}
+        onExtractText={handleExtractText}
         onRename={async (nextName) => {
           const id = String(selectedFile?.id ?? "").trim();
           if (!id) return;
@@ -3953,6 +4084,7 @@ const handleExtractContents = async (nestedBundle: any, nestedBundleFile: any) =
         isVisible={isCameraVisible}
         onClose={() => setIsCameraVisible(false)}
         onPhotoTaken={handlePhotoTaken}
+        onVideoRecorded={handleVideoRecorded}
       />
 
       <SearchFilterModal
@@ -4016,7 +4148,7 @@ export default function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ClerkProvider
-          publishableKey = {process.env.CLERK_PUBLISHABLE_KEY}
+          publishableKey={process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY}
           tokenCache={tokenCache}
         >
           <WireClerkToken />

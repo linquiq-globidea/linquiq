@@ -15,8 +15,16 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-    title: "Linquiq",
-    description: "Networking Application",
+  title: "Linquiq",
+  description: "Linquiq workspace",
+  icons: {
+    icon: [
+      { url: "/linq btn.png", type: "image/png" },
+    ],
+    apple: [
+      { url: "/linq btn.png", type: "image/png" },
+    ],
+  },
 };
 
 export default function RootLayout({

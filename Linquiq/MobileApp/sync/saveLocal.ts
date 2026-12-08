@@ -116,6 +116,14 @@ await FileSystem.copyAsync({ from: fromUri, to: destPath });
   } else if (localUri) {
     // Binary — upload from persistent local path
     await enqueue({ op: 'upload_file', localId, fileUri: localUri, name });
+    if (String(type).toLowerCase() === 'image') {
+      await enqueue({
+        op: 'ocr_image',
+        localImageId: localId,
+        imageUri: localUri,
+        imageName: name,
+      });
+    }
   }
 
   return { localId, localUri };

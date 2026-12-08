@@ -67,6 +67,7 @@ type FileDetailModalProps = {
       imageId: string;
       imageName?: string;
     }) => void | Promise<void>;
+  onExtractText?: (imageUri: string) => void | Promise<void>;
 };
 
 // Strip HTML to plain text and preserve line breaks (web app uses <p>, <br>, etc.)
@@ -239,6 +240,7 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
   hostedInModal = false,
   onRename,
   onCreateQrNote,
+  onExtractText,
 }) => {
   // ⚠️ Do NOT return before hooks; decide rendering after hooks run.
   const hidden = !isVisible || !selectedFile;
@@ -279,12 +281,25 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
     return hydrated && !isSitePreviewUrl(hydrated) ? hydrated : undefined;
   })();
 
+  const [isExtractingText, setIsExtractingText] = useState(false);
   const typeLabel = (selectedFile?.type ?? "").toString().toLowerCase();
   useEffect(() => {
     qrScanToken.current += 1;
     setQrScan({ status: "idle", links: [] });
     setQrNotes({});
   }, [selectedFile?.id, isVisible]);
+    setIsExtractingText(false);
+  }, [selectedFile?.id, isVisible]); 
+
+  const handleExtractText = async () => { 
+    if (!displayMediaUri || !onExtractText || isExtractingText) return;
+    setIsExtractingText(true); 
+    try { 
+      await onExtractText(displayMediaUri);
+    } finally { 
+      setIsExtractingText(false);
+    }
+  }
 
   const handleScanQr = async () => {
     if (!displayMediaUri || qrScan.status === "scanning") return;
@@ -762,6 +777,7 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
                 }}
               />
             ) : onRename ? (
+              
               <TouchableOpacity
                 onPress={() => {
                   setNameDraft(headerTitle);
@@ -928,6 +944,26 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
 
 {isImagePreview && displayMediaUri && imagePreviewStatus !== "error" && (
                 <View style={{ marginTop: 12 }}>
+                  {onExtractText && (
+                    <TouchableOpacity
+                      onPress={() => void handleExtractText()}
+                      disabled={isExtractingText}
+                      accessibilityRole="button"
+                      accessibilityLabel="Extract text from image"
+                      style={{
+                        backgroundColor: "#D7827E",
+                        borderRadius: 10,
+                        paddingVertical: 12,
+                        alignItems: "center",
+                        marginBottom: 10,
+                        opacity: isExtractingText ? 0.6 : 1,
+                      }}
+                    >
+                      <Text style={{ color: "white", fontSize: 15, fontWeight: "600" }}>
+                        {isExtractingText ? "Extracting Text…" : "Extract Text"}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                   <TouchableOpacity
                     onPress={() => void handleScanQr()}
                     disabled={qrScan.status === "scanning"}

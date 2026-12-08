@@ -28,11 +28,21 @@ jobs:
           cache: npm
           cache-dependency-path: Linquiq/Web/package-lock.json
 
-      - run: npm install
+      - run: npm ci
+      - run: npm install --no-save --include=optional @rollup/rollup-linux-x64-gnu sharp
 
       - run: npm run lint
 
-      - run: npm test
+      - run: npm test -- --coverage
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        if: always()
+        with:
+          name: vitest-coverage-report
+          path: Linquiq/Web/coverage/
+          retention-days: 7
 
       - run: npm run build
         env:

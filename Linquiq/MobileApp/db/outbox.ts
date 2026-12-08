@@ -11,18 +11,19 @@
 import { getDb } from './index';
 import type { OutboxRow } from './schema';
 
-export type OutboxOp = 'upload_file' | 'upload_blob' | 'delete' | 'create_bundle' | 'add_to_bundle' | 'remove_from_bundle' | 'rename_bundle' | 'rename_file';
+export type OutboxOp = 'upload_file' | 'upload_blob' | 'delete' | 'create_bundle' | 'add_to_bundle' | 'remove_from_bundle' | 'rename_bundle' | 'rename_file' | 'ocr_image';
 
 export type OutboxPayload =
   | { op: 'upload_file'; localId: string; fileUri: string; name: string }
   | { op: 'upload_blob'; localId: string; content: string; name: string }
   | { op: 'transcribe_audio'; serverFileId: string }
+  | { op: 'ocr_image'; localImageId: string; imageUri: string; imageName: string }
   | { op: 'delete'; serverId: string }
   | { op: 'create_bundle'; localBundleId: string; childLocalIds: string[] }
   | { op: 'add_to_bundle'; bundleId: string; childLocalIds: string[] }
   | { op: 'remove_from_bundle'; bundleId: string; childLocalIds: string[] }
   | { op: 'rename_bundle'; bundleId: string; name: string }
-  | { op: 'rename_file'; fileId: string; name: string };
+  | { op: 'rename_file'; fileId: string; name: string }; 
 
 /** Add a job to the outbox. Returns the new row id. */
 export async function enqueue(payload: OutboxPayload): Promise<number> {
@@ -109,6 +110,9 @@ export async function cancelJobsForId(localId: string): Promise<void> {
       case 'delete':
         shouldCancel = p.serverId === localId;
         break;
+      case 'ocr_image':
+        shouldCancel = p.localImageId === localId;
+        break;
     }
     if (shouldCancel) {
       await db.runAsync('DELETE FROM outbox WHERE id = ?', [job.id]);
@@ -161,6 +165,9 @@ export async function getOutboxReferencedIds(): Promise<{
         break;
       case 'rename_file':
         fileIds.add(String(p.fileId));
+        break;
+      case 'ocr_image':
+        fileIds.add(String(p.localImageId));
         break;
       default:
         break;

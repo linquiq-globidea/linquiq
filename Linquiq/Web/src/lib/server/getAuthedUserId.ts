@@ -26,7 +26,8 @@ export function clerkAuthorizedParties(authorization?: string | null): string[] 
     "https://www.linquiq.com",
     "http://localhost:3000",
     "http://127.0.0.1:3000",
-    "com.q2l.linquiq",
+    "com.q2l.linquiq", 
+    "https://linquiq-feature-test.onrender.com/dashboard",
   ];
   if (azp && (azp.startsWith("exp://") || azp.startsWith("linquiq://") || azp.startsWith("exps://"))) {
     parties.push(azp);
