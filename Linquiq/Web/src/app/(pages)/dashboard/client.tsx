@@ -1,5 +1,5 @@
 "use client"
-import { useState, type CSSProperties } from "react"
+import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { NewPage, VerticalDiv, HorizontalDiv } from "@/app/components/UILayout"
 import { UserButton } from "@clerk/nextjs"
 import { PrivacyHeaderActions } from "@/app/components/PrivacyHeaderActions"
@@ -13,7 +13,7 @@ import UploadArea from "@/app/components/Uploads/UploadArea"
 import { TextEditor } from "@/app/components/TextEditor"
 import { FileType } from "@/app/components/TypeTags"
 import { DeleteButton } from "@/app/components/DeleteButton"
-import { PencilLine, Upload, X, SquareArrowOutUpRight, Network } from "lucide-react"
+import { PencilLine, Upload, X, SquareArrowOutUpRight, Network, Pencil, Check } from "lucide-react"
 import { getDisplayFileName } from "@/lib/client/getFileType"
 import { GraphCanvas } from "@/app/components/GraphCanvas";
 
@@ -64,6 +64,54 @@ export const Dashboard = ({}) => {
         zIndex: 1,
         boxSizing: "border-box",
     };
+
+    // File renaming 
+    const renameFile = useFileStore((state) => state.renameFile)       
+
+    const [isRenamingPreview, setIsRenamingPreview] = useState(false)
+    const [previewTitleDraft, setPreviewTitleDraft] = useState("")
+    const [isSavingPreviewTitle, setIsSavingPreviewTitle] = useState(false)
+    const previewTitleInputRef = useRef<HTMLInputElement>(null)    
+
+    useEffect(() => {
+        setIsRenamingPreview(false)
+        setPreviewTitleDraft("")
+    }, [previewedFile?.id])    
+
+    useEffect(() => {
+        if (isRenamingPreview) {
+            previewTitleInputRef.current?.focus()
+            previewTitleInputRef.current?.select()
+        }
+    }, [isRenamingPreview])    
+
+    const startRenamingPreview = () => {
+        if (!previewedFile) return
+        setPreviewTitleDraft(previewName || previewedFile.name)
+        setIsRenamingPreview(true)
+    }      
+
+    const cancelRenamingPreview = () => {
+        setIsRenamingPreview(false)
+        setPreviewTitleDraft("")
+    }      
+
+    const commitPreviewRename = async () => {
+        if (!previewedFile) return
+        const trimmed = previewTitleDraft.trim()
+        if (!trimmed || trimmed === previewName) {
+            setIsRenamingPreview(false)
+            return
+        }
+        setIsSavingPreviewTitle(true)
+        try {
+            await renameFile(previewedFile.id, trimmed)
+            setIsRenamingPreview(false)
+        } finally {
+            setIsSavingPreviewTitle(false)
+        }
+    }
+
     // avoid server-side window access
     const previewUrl = previewedFile?.id ? `/preview/${previewedFile.id}` : "#";
     const previewName = getDisplayFileName(previewedFile?.name, previewedFile?.type);
@@ -231,8 +279,85 @@ export const Dashboard = ({}) => {
                         }}
                     >
                         <div style={{display : "flex", flexDirection : "column", gap : "1rem", width : "100%", flexShrink: 0, boxSizing : "border-box", borderBottomLeftRadius : "var(--border-rad)", borderBottomRightRadius : "var(--border-rad)"}}>
-                            <div style={{display : "flex", flexDirection : "row", width : "100%", height : "57px", justifyContent : "space-between", alignItems : "center"}}>
-                                <h1 style={{fontSize : "2rem", whiteSpace : "nowrap", overflow : "hidden", textOverflow : "ellipsis"}}>{previewName}</h1>
+                            <div style={{ display: "flex", flexDirection: "row", width: "100%", height: "57px", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+                                {isRenamingPreview ? (
+                                    <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flex: 1, minWidth: 0 }}>
+                                        <input
+                                            ref={previewTitleInputRef}
+                                            type="text"
+                                            value={previewTitleDraft}
+                                            disabled={isSavingPreviewTitle}
+                                            maxLength={80}
+                                            aria-label={`Rename ${previewName}`}
+                                            onChange={(e) => setPreviewTitleDraft(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === "Enter") {
+                                                    e.preventDefault()
+                                                    commitPreviewRename()
+                                                } else if (e.key === "Escape") {
+                                                    e.preventDefault()
+                                                    cancelRenamingPreview()
+                                                }
+                                            }}
+                                            style={{
+                                                flex: 1,
+                                                minWidth: 0,
+                                                padding: "0.35rem 0.6rem",
+                                                fontSize: "1.25rem",
+                                                fontFamily: "'EB Garamond', serif",
+                                                borderRadius: "var(--border-rad)",
+                                                border: "1px solid var(--bundle-color-2)",
+                                                background: "rgba(0, 0, 0, 0.28)",
+                                                color: "var(--foreground)",
+                                                outline: "none",
+                                            }}
+                                        />
+                                        <button
+                                            type="button"
+                                            className="file-item-action"
+                                            title="Save title"
+                                            aria-label="Save title"
+                                            disabled={isSavingPreviewTitle}
+                                            onClick={commitPreviewRename}
+                                        >
+                                            <Check size={14} strokeWidth={2.5} aria-hidden />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="file-item-action"
+                                            title="Cancel rename"
+                                            aria-label="Cancel rename"
+                                            disabled={isSavingPreviewTitle}
+                                            onClick={cancelRenamingPreview}
+                                        >
+                                            <X size={14} strokeWidth={2.5} aria-hidden />
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <div
+                                        style={{ display: "flex", alignItems: "center", gap: "0.45rem", flex: 1, minWidth: 0 }}
+                                        onDoubleClick={startRenamingPreview}
+                                    >
+                                        <h1
+                                            title={`${previewName} (double-click to rename)`}
+                                            style={{ fontSize: "2rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", margin: 0 }}
+                                        >
+                                            {previewName}
+                                        </h1>
+                                        {previewedFile?.id && (
+                                            <button
+                                                type="button"
+                                                className="file-item-action"
+                                                title={`Rename ${previewName}`}
+                                                aria-label={`Rename ${previewName}`}
+                                                onClick={startRenamingPreview}
+                                                style={{ flexShrink: 0, padding: "0.3rem 0.45rem" }}
+                                            >
+                                                <Pencil size={13} strokeWidth={2} aria-hidden />
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
                                 <button
                                     onClick={() => setLayoutState(0)}
                                     style={{
@@ -244,6 +369,7 @@ export const Dashboard = ({}) => {
                                         display: "flex",
                                         alignItems: "center",
                                         justifyContent: "center",
+                                        flexShrink: 0,
                                     }}
                                     aria-label="Close preview"
                                 >

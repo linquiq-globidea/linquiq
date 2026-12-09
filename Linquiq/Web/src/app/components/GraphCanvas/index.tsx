@@ -1130,19 +1130,9 @@ const handleNodeHover = (node: GraphNode | null) => {
       <ForceGraph2D
         ref={fgRef}
         graphData={filteredData}
-        nodeLabel={(n: GraphNode) =>
-          `${getDisplayFileName(n.name, n.type) || "Untitled"} (${getFileType(n.type)})`
-        }
         nodeColor={(node: GraphNode) => {
           const cat = getFileType(node.type);
           const baseColor = COLOR_MAP[cat] || COLOR_MAP.Unknown;
-
-          if (isSearchActive) {
-            if (matchedNodeIds.has(node.id)) return "#38bdf8";
-            if (searchSubgraphIds.has(node.id)) return baseColor;
-            return "rgba(255,255,255,0.1)";
-          }
-
           if (!focusedNode) return baseColor;
           if (node.id === focusedNode.id) return "#ffffff";
           if (activeNeighbors.hop1.has(node.id) || activeNeighbors.hop2.has(node.id))
@@ -1150,7 +1140,7 @@ const handleNodeHover = (node: GraphNode | null) => {
           return "rgba(255,255,255,0.12)";
         }}
         nodeRelSize={7}
-        nodeCanvasObjectMode="after"
+        nodeCanvasObjectMode={() => "after"}
         nodeCanvasObject={(
           node: GraphNode,
           ctx: CanvasRenderingContext2D,
@@ -1158,27 +1148,18 @@ const handleNodeHover = (node: GraphNode | null) => {
         ) => {
           const label = getDisplayFileName(node.name, node.type) || "Untitled";
           const scale = typeof globalScale === "number" && globalScale > 0 ? globalScale : 1;
-          const isMatched = matchedNodeIds.has(node.id);
-          const fontSize = Math.max((isMatched ? 14 : 12) / scale, 3.5);
+          const fontSize = Math.max(12 / scale, 3.5);
 
           ctx.save();
-          ctx.font = `${isMatched ? "700 " : ""}${fontSize}px sans-serif`;
+          ctx.font = `${fontSize}px sans-serif`;
           ctx.textAlign = "center";
           ctx.textBaseline = "top";
 
-          const isDimmed = isSearchActive
-            ? !searchSubgraphIds.has(node.id)
-            : Boolean(
-                focusedNode &&
-                  node.id !== focusedNode.id &&
-                  !activeNeighbors.hop1.has(node.id)
-              );
-
-          ctx.fillStyle = isMatched
-            ? "#38bdf8"
-            : isDimmed
-              ? "rgba(255,255,255,0.18)"
-              : "#ffffff";
+          const isDimmed =
+            focusedNode &&
+            node.id !== focusedNode.id &&
+            !activeNeighbors.hop1.has(node.id);
+          ctx.fillStyle = isDimmed ? "rgba(255,255,255,0.2)" : "#ffffff";
           ctx.fillText(label, node.x ?? 0, (node.y ?? 0) + (7 + 2 / scale));
           ctx.restore();
         }}
