@@ -146,6 +146,7 @@ export const Preview = () => {
                             objectFit : "contain",
                             objectPosition : "center",
                         }} />
+                        <QrLinks imageSrc={mediaSrc!} fileId={id!} fileName={previewedFile?.name} />
 
                         <OcrButton
                             fileId={id!}

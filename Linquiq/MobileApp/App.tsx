@@ -1873,6 +1873,77 @@ const filteredFiles = useMemo(() => {
       );
     });
   }
+  
+  // Saves a QR link as a note and groups it with the image (same pattern as voice memos).
+  const handleCreateQrNote = async (info: {
+      link: string;
+      host?: string;
+      imageId: string;
+      imageName?: string;
+    }) => {
+      const imageId = String(info.imageId ?? "").trim();
+      if (!imageId) throw new Error("Missing image id.");
+  
+      const noteLocalId = newLocalFileId();
+      const noteName = `QR link - ${info.host || info.link.slice(0, 40)}.txt`;
+      const content = info.imageName ? `${info.link}\n\nFound in: ${info.imageName}` : info.link;
+  
+      await saveLocal({
+        localId: noteLocalId,
+        name: noteName,
+        type: "Note",
+        contentType: "txt",
+        content,
+        creator: email,
+      });
+  
+      const noteRow = optimisticRow({
+        localId: noteLocalId,
+        name: noteName,
+        type: "Note",
+        contentType: "txt",
+        content,
+        creator: email,
+      }) as any;
+  
+      const bundleLocalId = newLocalFileId();
+      const bundleName = "QR Link";
+      await upsertBundle({
+        id: bundleLocalId,
+        name: bundleName,
+        type: "Link",
+        created_at: new Date().toISOString(),
+        creator: email ?? null,
+        child_ids: JSON.stringify([imageId, noteLocalId]),
+        dirty: 1,
+        deleted: 0,
+      });
+      await enqueue({
+        op: "create_bundle",
+        localBundleId: bundleLocalId,
+        childLocalIds: [imageId, noteLocalId],
+      });
+  
+      const imageRow = fileById.get(imageId);
+      const syntheticBundle = {
+        id: bundleLocalId,
+        name: bundleName,
+        type: "Link",
+        typeColor: colorFromCategory("Link"),
+        bundledFileIds: [imageId, noteLocalId],
+        files: [imageRow, noteRow].filter(Boolean),
+        content: `linq containing 2 file(s)`,
+        createdAt: new Date().toISOString(),
+        creator: email ?? "",
+        dirty: 1,
+      };
+  
+      setUserFiles((prev) => [noteRow, ...prev]);
+      setBundles((prev) => [syntheticBundle, ...prev]);
+      bumpFileListScrollTop();
+      markLocalChangePending();
+      void triggerSync();
+    };
 
   // Voice recording hook
   const {
@@ -3933,6 +4004,7 @@ const handleExtractContents = async (nestedBundle: any, nestedBundleFile: any) =
           if (!id) return;
           await handleRenameFile(id, nextName);
         }}
+        onCreateQrNote={handleCreateQrNote}
       />
 
       <BundleModal
