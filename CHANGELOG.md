@@ -1,3 +1,9 @@
+## [1.5.0](https://github.com/cse120-ucm/F26-CSE-402/compare/v1.4.1...v1.5.0) (2026-12-09)
+
+### Features
+
+* save QR links as notes, add close buttons, white link text ([38a00d6](https://github.com/cse120-ucm/F26-CSE-402/commit/38a00d6e32ac13c0d35e98be0c7b11fecb71a415))
+
 ## [1.4.1](https://github.com/cse120-ucm/F26-CSE-402/compare/v1.4.0...v1.4.1) (2026-12-09)
 
 ### Bug Fixes
