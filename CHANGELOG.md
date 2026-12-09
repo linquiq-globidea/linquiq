@@ -1,3 +1,14 @@
+## [1.4.1](https://github.com/cse120-ucm/F26-CSE-402/compare/v1.4.0...v1.4.1) (2026-12-09)
+
+### Bug Fixes
+
+* added missing imports ([9f89b2b](https://github.com/cse120-ucm/F26-CSE-402/commit/9f89b2bc0bc3e5d6c9feca1479ca37b69ae7ef29))
+* Node names properly display in the canvas ([044a744](https://github.com/cse120-ucm/F26-CSE-402/commit/044a744f0574628a75ef70383ff9e3a1c12e5bb0))
+
+### Chores
+
+* updated @testing-library/react ([899177f](https://github.com/cse120-ucm/F26-CSE-402/commit/899177fc125e79140082b0b3534c76494ed92c49))
+
 ## [1.4.0](https://github.com/cse120-ucm/F26-CSE-402/compare/v1.3.0...v1.4.0) (2026-12-07)
 
 ### Features
