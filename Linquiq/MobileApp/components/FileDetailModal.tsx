@@ -287,9 +287,8 @@ export const FileDetailModal: React.FC<FileDetailModalProps> = ({
     qrScanToken.current += 1;
     setQrScan({ status: "idle", links: [] });
     setQrNotes({});
-  }, [selectedFile?.id, isVisible]);
     setIsExtractingText(false);
-  }, [selectedFile?.id, isVisible]); 
+  }, [selectedFile?.id, isVisible]);
 
   const handleExtractText = async () => { 
     if (!displayMediaUri || !onExtractText || isExtractingText) return;

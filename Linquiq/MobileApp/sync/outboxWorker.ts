@@ -27,6 +27,7 @@ import { migrateListThumbCache } from '../utils/listThumbCache';
 import { extractImageText } from '../utils/extractImageText';
 
 const MAX_RETRIES = 5;
+const MAX_BUNDLE_OR_AUX_RETRIES = 3;
 
 /** Uploads before deletes before create_bundle so child server ids exist when resolving. */
 function sortOutboxJobs(jobs: OutboxRow[]): OutboxRow[] {
@@ -59,16 +60,16 @@ let _draining = false;
  * Jobs that exceed MAX_RETRIES are removed from the queue (except create_bundle,
  * which may legitimately wait a long time for child uploads).
  */
-export async function drainOutbox(): Promise<void> {
+export async function drainOutbox(opts?: { force?: boolean }): Promise<void> {
   if (_draining) return;
   _draining = true;
+  const force = Boolean(opts?.force);
   const drainStarted = Date.now();
   try {
     const jobs = sortOutboxJobs(await getPendingJobs());
 
-for (let i = 0; i < jobs.length; i++) {
-  const job = jobs[i];
-      // Parse payload first — needed to exempt create_bundle from the retry cap.
+    for (let i = 0; i < jobs.length; i++) {
+      const job = jobs[i];
       let payload: OutboxPayload;
       try {
         payload = JSON.parse(job.payload) as OutboxPayload;
@@ -78,27 +79,35 @@ for (let i = 0; i < jobs.length; i++) {
         continue;
       }
 
-      // create_bundle must never be permanently abandoned — children may still be
-      // uploading or waiting for a connection. All other ops respect MAX_RETRIES.
-      if (
-        job.retries >= MAX_RETRIES &&
-        payload.op !== 'create_bundle' &&
-        payload.op !== 'transcribe_audio' &&
-        payload.op !== 'ocr_image' &&
-        payload.op !== 'add_to_bundle' &&
-        payload.op !== 'remove_from_bundle' &&
-        payload.op !== 'rename_bundle' &&
-        payload.op !== 'rename_file'
-      ) {
-        // Remove dead jobs so every sync does not re-log the same warning forever.
+      const isAuxOrBundleOp =
+        payload.op === 'create_bundle' ||
+        payload.op === 'transcribe_audio' ||
+        payload.op === 'ocr_image' ||
+        payload.op === 'add_to_bundle' ||
+        payload.op === 'remove_from_bundle' ||
+        payload.op === 'rename_bundle' ||
+        payload.op === 'rename_file';
+
+      const maxAllowedRetries = isAuxOrBundleOp
+        ? MAX_BUNDLE_OR_AUX_RETRIES
+        : MAX_RETRIES;
+
+      if (job.retries >= maxAllowedRetries) {
+        console.warn(
+          `[outbox] Dropping ${payload.op} job#${job.id} after ${job.retries} retries`
+        );
+        if (payload.op === 'create_bundle') {
+          await markBundleSynced(payload.localBundleId).catch(() => undefined);
+        }
         await removeJob(job.id);
         continue;
       }
 
-      // Apply backoff: skip jobs that were retried too recently.
-      const ageMs = Date.now() - job.created_at;
-      const minAge = job.retries > 0 ? backoffMs(job.retries - 1) : 0;
-      if (ageMs < minAge) continue;
+      if (!force) {
+        const ageMs = Date.now() - job.created_at;
+        const minAge = job.retries > 0 ? backoffMs(job.retries - 1) : 0;
+        if (ageMs < minAge) continue;
+      }
 
       const jobLabel =
         payload.op === 'upload_file' || payload.op === 'upload_blob'
@@ -112,26 +121,26 @@ for (let i = 0; i < jobs.length; i++) {
                 : payload.op === 'remove_from_bundle'
                   ? 'remove_from_linq'
                   : payload.op === 'rename_bundle'
-                  ? 'rename_linq'
-                  : payload.op === 'rename_file'
-                    ? 'rename_file'
-                    : String(job.op);
+                    ? 'rename_linq'
+                    : payload.op === 'rename_file'
+                      ? 'rename_file'
+                      : String(job.op);
       const jobStarted = Date.now();
       devLog(`[outbox] start ${payload.op} · ${jobLabel}`);
       try {
         await processJob(payload);
         await removeJob(job.id);
         if (payload.op === 'upload_file') {
-  const pending = await getPendingJobs();
-  const knownIds = new Set(jobs.map((j) => j.id));
+          const pending = await getPendingJobs();
+          const knownIds = new Set(jobs.map((j) => j.id));
 
-  for (const newJob of sortOutboxJobs(pending)) {
-    if (!knownIds.has(newJob.id)) {
-      jobs.push(newJob);
-      knownIds.add(newJob.id);
-    }
-  }
-}
+          for (const newJob of sortOutboxJobs(pending)) {
+            if (!knownIds.has(newJob.id)) {
+              jobs.push(newJob);
+              knownIds.add(newJob.id);
+            }
+          }
+        }
         if (__DEV__) {
           logPerf('outbox', `${payload.op} ok · ${jobLabel}`, jobStarted);
         }
@@ -150,6 +159,7 @@ for (let i = 0; i < jobs.length; i++) {
           console.warn(
             `[outbox] ${payload.op} · waiting on child uploads · job#${job.id} · ${jobLabel}`
           );
+          await incrementRetry(job.id);
           continue;
         }
         console.warn(
@@ -164,6 +174,15 @@ for (let i = 0; i < jobs.length; i++) {
   } finally {
     _draining = false;
   }
+
+  const remaining = await getPendingJobs();
+    if (remaining.length > 0) {
+      console.warn(
+        '[outbox] remaining after drain:',
+        remaining.map((j) => ({ id: j.id, op: j.op, retries: j.retries }))
+      );
+    }
+
 }
 
 async function processJob(payload: OutboxPayload): Promise<void> {
