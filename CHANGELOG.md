@@ -1,3 +1,9 @@
+## [1.5.2](https://github.com/cse120-ucm/F26-CSE-402/compare/v1.5.1...v1.5.2) (2026-12-11)
+
+### Chores
+
+* **deps-dev:** bump cross-spawn from 7.0.6 to 7.1.2 in /Linquiq/Web ([7d7647b](https://github.com/cse120-ucm/F26-CSE-402/commit/7d7647b7e61a167d511b23f35b4822866cca0bbd))
+
 ## [1.5.1](https://github.com/cse120-ucm/F26-CSE-402/compare/v1.5.0...v1.5.1) (2026-12-11)
 
 ### Chores
