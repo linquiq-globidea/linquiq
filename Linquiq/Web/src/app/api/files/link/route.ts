@@ -68,11 +68,13 @@ export async function POST(request: NextRequest) {
             continue;
         }
 
+        const entriesCol = db.collection(COLLECTIONS.ENTRIES);
         const fromVertex = `${COLLECTIONS.ENTRIES}/${file_from}`;
         const toVertex = `${COLLECTIONS.ENTRIES}/${file_to}`;
 
         // Check for if file_from is already linked to file_to (skip if it is)
         const alreadyReachable = await db.query<LinkRow>(aql`  
+            WITH ${entriesCol}
             For v IN 1..10 OUTBOUND ${toVertex} ${linksCol}
                 FILTER v._id == ${fromVertex} 
                 LIMIT 1 

@@ -153,7 +153,6 @@ export const Preview = () => {
                             fileUrl={mediaSrc!}
                             fileName={previewedFile?.name}
                         />
-                        <QrLinks imageSrc={mediaSrc!} />
                     </div>
                 )
             }

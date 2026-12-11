@@ -62,6 +62,8 @@ interface FileManagerState {
     graphFocusNodeId: string | null,
     SetGraphFocusNodeId: (nodeId: string | null) => void,
     openInGraph: (nodeId: string) => void,
+    graphRefreshKey: number, 
+    refreshGraph: () => void,
 }
 
 type UploadJob = {
@@ -162,6 +164,9 @@ export const useFileStore = create<FileManagerState>()((set, get) => ({
     layoutState: 0,
     SetLayoutState: (layoutNum) => set(() => ({ layoutState: layoutNum })),
     
+    graphRefreshKey: 0, 
+    refreshGraph: () => set((state) => ({ graphRefreshKey: state.graphRefreshKey + 1 })),
+
     files: new Map<string, File>(),
     SetFiles: (newFiles) => {
         const newMap = new Map<string, File>();

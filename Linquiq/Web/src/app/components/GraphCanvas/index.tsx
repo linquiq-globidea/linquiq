@@ -1133,6 +1133,11 @@ const handleNodeHover = (node: GraphNode | null) => {
         nodeColor={(node: GraphNode) => {
           const cat = getFileType(node.type);
           const baseColor = COLOR_MAP[cat] || COLOR_MAP.Unknown;
+          if (isSearchActive) { 
+            if (matchedNodeIds.has(node.id)) return "#fbbf24"; 
+            if (searchSubgraphIds.has(node.id)) return baseColor; 
+            return "rgba(255,255,255,0.12)";
+          }
           if (!focusedNode) return baseColor;
           if (node.id === focusedNode.id) return "#ffffff";
           if (activeNeighbors.hop1.has(node.id) || activeNeighbors.hop2.has(node.id))
