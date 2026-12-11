@@ -1,3 +1,13 @@
+## [1.5.1](https://github.com/cse120-ucm/F26-CSE-402/compare/v1.5.0...v1.5.1) (2026-12-11)
+
+### Chores
+
+* **deps:** bump cross-spawn from 7.0.6 to 7.1.2 in /Linquiq/MobileApp ([1e32c22](https://github.com/cse120-ucm/F26-CSE-402/commit/1e32c22e7905a56d53a0ca9925bdbf9308dc58aa))
+* **deps:** bump dompurify from 3.4.17 to 3.5.0 in /Linquiq/Web ([7effb30](https://github.com/cse120-ucm/F26-CSE-402/commit/7effb301cae0434225cb95bb509b9cad02e60d9c))
+* **deps:** bump node-forge from 1.4.3 to 1.4.4 in /Linquiq/MobileApp ([5cdc28f](https://github.com/cse120-ucm/F26-CSE-402/commit/5cdc28fd150d3e79fef61043e38ce07f7e9937ee))
+* **deps:** bump terser from 5.51.2 to 5.51.4 in /Linquiq/MobileApp ([e634e3f](https://github.com/cse120-ucm/F26-CSE-402/commit/e634e3fee0d48420b8bd085aeaf6af28593ba2d2))
+* **deps:** bump zod from 3.25.76 to 4.6.7 in /Linquiq/MobileApp ([c8f1d81](https://github.com/cse120-ucm/F26-CSE-402/commit/c8f1d81b17af65cee037272d79e2eea38d26d5a7))
+
 ## [1.5.0](https://github.com/cse120-ucm/F26-CSE-402/compare/v1.4.1...v1.5.0) (2026-12-09)
 
 ### Features
