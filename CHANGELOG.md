@@ -1,3 +1,18 @@
+## [1.5.3](https://github.com/cse120-ucm/F26-CSE-402/compare/v1.5.2...v1.5.3) (2026-12-13)
+
+### Bug Fixes
+
+* **graph:** refresh after linking files ([1301b1b](https://github.com/cse120-ucm/F26-CSE-402/commit/1301b1bdd048b10a3384134ec6b94066aa1bbf4c))
+* **sync:** cap retries for queued jobs ([04edc5e](https://github.com/cse120-ucm/F26-CSE-402/commit/04edc5e74e346e24e1169d2b1e8b771047c3189f))
+
+### Documentation
+
+* Finalize Linquiq Phase 3 README ([e3c114b](https://github.com/cse120-ucm/F26-CSE-402/commit/e3c114b77eda79b2738f9ca3327ab11e09ffabca))
+
+### Tests
+
+* **graph:** cover graph search highlighting ([289795e](https://github.com/cse120-ucm/F26-CSE-402/commit/289795ef4f9aa648d3b5cde202f77bc10f6e3524))
+
 ## [1.5.2](https://github.com/cse120-ucm/F26-CSE-402/compare/v1.5.1...v1.5.2) (2026-12-11)
 
 ### Chores
