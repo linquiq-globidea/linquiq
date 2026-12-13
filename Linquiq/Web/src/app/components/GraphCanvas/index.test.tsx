@@ -7,6 +7,8 @@ import { useFileStore } from "../State Manager/appManager";
 
 type StubForceGraphProps = {
   graphData: { nodes: GraphNode[]; links: GraphLink[] };
+  nodeColor?: (node: GraphNode) => string;
+  linkColor?: (link: GraphLink) => string;
   onNodeClick?: (node: GraphNode) => void;
   onLinkClick?: (link: GraphLink) => void;
   onNodeRightClick?: (node: GraphNode) => void;
@@ -17,6 +19,8 @@ vi.mock("next/dynamic", () => ({
   default: () => {
     const MockForceGraph = ({
       graphData,
+      nodeColor,
+      linkColor,
       onNodeClick,
       onLinkClick,
     }: StubForceGraphProps) => (
@@ -26,6 +30,7 @@ vi.mock("next/dynamic", () => ({
             key={node.id}
             type="button"
             data-testid={`node-${node.id}`}
+            data-color={nodeColor?.(node)}
             onClick={() => onNodeClick?.(node)}
           >
             {node.name}
@@ -36,6 +41,7 @@ vi.mock("next/dynamic", () => ({
             key={link.id}
             type="button"
             data-testid={`link-${link.id}`}
+            data-color={linkColor?.(link)}
             onClick={() => onLinkClick?.(link)}
           >
             {link.relationship}
@@ -90,7 +96,11 @@ const mockClustersPayload = {
 describe("GraphCanvas", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    useFileStore.setState({ graphFocusNodeId: null });
+    useFileStore.setState({
+      graphFocusNodeId: null,
+      searchQuery: "",
+      searchResults: null,
+    });
 
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
@@ -111,6 +121,11 @@ describe("GraphCanvas", () => {
 
   afterEach(() => {
     cleanup();
+    useFileStore.setState({
+      graphFocusNodeId: null,
+      searchQuery: "",
+      searchResults: null,
+    });
   });
 
   it("loads graph nodes, filters by media type, and toggles Cluster Observer", async () => {
@@ -172,5 +187,79 @@ describe("GraphCanvas", () => {
         expect.objectContaining({ method: "DELETE" })
       );
     });
+  });
+
+  it("updates the local graph search input value", async () => {
+    render(<GraphCanvas />);
+
+    expect(await screen.findByTestId("node-n1")).toBeTruthy();
+
+    const searchInput = screen.getByRole("searchbox", { name: "Search graph" }) as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: "Expo" } });
+
+    expect(searchInput.value).toBe("Expo");
+  });
+
+  it("filters and lists matching nodes when storeSearchQuery is set in useFileStore", async () => {
+    render(<GraphCanvas />);
+
+    expect(await screen.findByTestId("node-n1")).toBeTruthy();
+    expect(screen.getByTestId("node-n2")).toBeTruthy();
+
+    useFileStore.setState({ searchQuery: "Expo", searchResults: null });
+
+    expect(await screen.findByText("1 match")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Expo Notes\.txt/i })).toBeTruthy();
+    expect(screen.getByTestId("node-n1").dataset.color).toBe("#fbbf24");
+    expect(screen.getByTestId("node-n2").dataset.color).not.toBe("#fbbf24");
+
+    // Non-matching query shows empty state
+    useFileStore.setState({ searchQuery: "nonexistent-xyz", searchResults: null });
+    expect(await screen.findByText("0 matches")).toBeTruthy();
+    expect(screen.getByText("No matching nodes in graph.")).toBeTruthy();
+  });
+
+  it("focuses a matching node and opens its relationships when clicked in search results", async () => {
+    render(<GraphCanvas />);
+
+    expect(await screen.findByTestId("node-n2")).toBeTruthy();
+
+    useFileStore.setState({ searchQuery: "Memo", searchResults: null });
+
+    const matchButton = await screen.findByRole("button", { name: /Memo\.webm/i });
+    fireEvent.click(matchButton);
+
+    expect(screen.getByText("Relationships (1)")).toBeTruthy();
+  });
+
+  it("includes storeSearchResults from useFileStore and highlights matched nodes/links", async () => {
+    useFileStore.setState({
+      graphFocusNodeId: null,
+      searchQuery: "store-hit",
+      searchResults: [
+        {
+          file: {
+            id: "n2",
+            creator_id: "u1",
+            name: "Memo.webm",
+            type: "webm",
+            description: null,
+            file_id: null,
+            createdAt: "2026-11-20T12:05:00.000Z",
+            creator_email: "test@example.com",
+          },
+          matchedIn: "name",
+          snippet: null,
+        },
+      ],
+    });
+
+    render(<GraphCanvas />);
+
+    expect(await screen.findByTestId("node-n2")).toBeTruthy();
+    expect(screen.getByText("1 match")).toBeTruthy();
+    expect(screen.getByTestId("node-n2").dataset.color).toBe("#fbbf24");
+    expect(screen.getByTestId("node-n1").dataset.color).not.toBe("#fbbf24");
+    expect(screen.getByTestId("link-e1").dataset.color).toBe("#fbbf24");
   });
 });
