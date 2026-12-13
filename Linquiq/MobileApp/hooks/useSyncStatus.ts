@@ -105,11 +105,11 @@ export function useSyncStatus({ onSyncComplete, enabled }: UseSyncStatusOptions)
         setStatus((s) => (s === 'caching' ? 'idle' : s));
       }
     },
-    []
+    [refreshPendingState]
   );
 
   // ── Core sync function ─────────────────────────────────────────────────
-  const runSync = useCallback(async (): Promise<SyncPullResult | null> => {
+  const runSync = useCallback(async (opts?: {force: boolean }): Promise<SyncPullResult | null> => {
     if (!enabled) return null;
     if (syncInFlight.current) return null;
 
@@ -151,7 +151,7 @@ export function useSyncStatus({ onSyncComplete, enabled }: UseSyncStatusOptions)
       // 1. Push any pending local changes first
       let t = Date.now();
       devLog('[sync] drain outbox');
-      await drainOutbox();
+      await drainOutbox({ force: opts?.force });
       const outboxMs = Date.now() - t;
       // 2. Pull server state and merge into SQLite
       t = Date.now();
@@ -188,7 +188,7 @@ export function useSyncStatus({ onSyncComplete, enabled }: UseSyncStatusOptions)
           devLog('[sync] cache stage skipped · no changed ids and no pending cache rows');
         }
       }
-
+      
       return result;
     } catch (err) {
       logSafeWarn('[sync] push+pull failed', err);
@@ -198,12 +198,13 @@ export function useSyncStatus({ onSyncComplete, enabled }: UseSyncStatusOptions)
       return null;
     } finally {
       syncInFlight.current = false;
+      void refreshPendingState();
     }
   }, [enabled, onSyncComplete, refreshPendingState, runBackgroundCache]);
 
   // ── Expose triggerSync so App.tsx / the sync button can call it ────────
   /** Resolves when outbox drain + pull (or offline SQLite read) finishes; returns pull payload or null. */
-  const triggerSync = useCallback(() => runSync(), [runSync]);
+  const triggerSync = useCallback((opts?: {force?: boolean}) => runSync({ force: opts?.force ?? true }), [runSync]);
 
   // Check whether local work is waiting, but never start network sync here.
   useEffect(() => {

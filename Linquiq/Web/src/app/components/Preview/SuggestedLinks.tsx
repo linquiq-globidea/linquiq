@@ -29,6 +29,7 @@ export function SuggestedLinks({ currentFileId }: { currentFileId: string }) {
         fetchSuggestions();
     }, [currentFileId]);
 
+    const refreshGraph = useFileStore((state) => state.refreshGraph);
     const handleLink = async (suggestedId: string) => {
         SetActionLoading(true, "Linking files...");
         try {
@@ -41,6 +42,7 @@ export function SuggestedLinks({ currentFileId }: { currentFileId: string }) {
             });
             if (res.ok) {
                 setSuggestions(prev => prev.filter(s => s.id !== suggestedId));
+                refreshGraph();
             }
         } finally {
             SetActionLoading(false);
